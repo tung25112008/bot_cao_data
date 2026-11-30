@@ -1,0 +1,14 @@
+target/
+.git/
+.gitignore
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.json
+.agent-teams/
+test.txt
+Dockerfile*
+README.md
+render.yaml

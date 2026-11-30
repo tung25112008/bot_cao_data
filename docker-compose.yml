@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  tech-news-scraper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tech-news-scraper:latest
+    container_name: tech-news-scraper-daemon
+    restart: unless-stopped
+    environment:
+      - RUST_LOG=info
+      - DATABASE_PATH=/data/tech_news.db
+      - CRAWL_INTERVAL_SECS=1800
+      - HTTP_TIMEOUT_SECS=30
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+    volumes:
+      - ./data:/data
+    # Optional port mapping if testing HTTP health check locally
+    ports:
+      - "10000:10000"

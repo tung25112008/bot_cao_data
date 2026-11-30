@@ -1,0 +1,65 @@
+# ==============================================================================
+# Render.com Blueprint Specification (render.yaml)
+# Tech News Scraper & Telegram Bot 24/7 Daemon
+# ==============================================================================
+# Tài liệu chính thức: https://render.com/docs/blueprint-spec
+#
+# Dự án hỗ trợ 2 chế độ triển khai trên Render:
+# 1. Background Worker (type: worker): Chạy daemon thuần túy, không cần mở cổng HTTP.
+# 2. Web Service Free (type: web, plan: free): Chạy 24/7 hoàn toàn MIỄN PHÍ trên Render Free Tier,
+#    kèm HTTP health check tích hợp tự động qua biến môi trường PORT=10000.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # Service 1: Background Worker (Khuyên dùng khi có gói Render Starter)
+  # ----------------------------------------------------------------------------
+  - type: worker
+    name: tech-news-scraper-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: tech-news-scraper daemon
+    region: singapore
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: RUST_LOG
+        value: info
+      - key: DATABASE_PATH
+        value: /data/tech_news.db
+      - key: CRAWL_INTERVAL_SECS
+        value: "1800"
+      - key: HTTP_TIMEOUT_SECS
+        value: "30"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false # Nhập BotFather Token khi deploy trên Dashboard Render
+      - key: TELEGRAM_CHAT_ID
+        sync: false # Nhập ID Channel/Group nhận tin (tùy chọn)
+
+  # ----------------------------------------------------------------------------
+  # Service 2: Web Service (HOÀN TOÀN MIỄN PHÍ - Render Free Tier 24/7)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: tech-news-scraper-free
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: tech-news-scraper daemon
+    region: singapore
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: RUST_LOG
+        value: info
+      - key: DATABASE_PATH
+        value: /data/tech_news.db
+      - key: CRAWL_INTERVAL_SECS
+        value: "1800"
+      - key: HTTP_TIMEOUT_SECS
+        value: "30"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false # Nhập BotFather Token khi deploy trên Dashboard Render
+      - key: TELEGRAM_CHAT_ID
+        sync: false # Nhập ID Channel/Group nhận tin (tùy chọn)
