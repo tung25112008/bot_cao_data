@@ -12,6 +12,7 @@ use tech_news_scraper::{
         hackernews::{HackerNewsScraper, HnCategory},
     },
     export_items_to_json,
+    sink::GoogleSheetSink,
     storage::{sqlite::SqliteStorage, Storage},
     AppConfig, CrawlerHttpClient, CrawlerManager, NewsItem, NewsSource,
 };
@@ -110,6 +111,13 @@ enum Commands {
         /// Destination JSON file path
         #[arg(short, long, default_value = "tech_news_export.json")]
         output: String,
+    },
+
+    /// Push stored items to the configured Google Sheet (backfill / one-off sync)
+    SyncSheet {
+        /// Maximum number of stored items to push (default: 1000)
+        #[arg(short, long, default_value_t = 1000)]
+        limit: usize,
     },
 
     /// Display SQLite database statistics and subscriber count
@@ -269,11 +277,26 @@ async fn main() -> anyhow::Result<()> {
             if save {
                 let storage = SqliteStorage::new(&config.database_path)?;
                 storage.init().await?;
-                let saved = storage.save_batch(&items).await?;
+                let new_items = storage.insert_new(&items).await?;
                 info!(
                     "Đã lưu {} mục tin tức mới vào SQLite ({})",
-                    saved, config.database_path
+                    new_items.len(),
+                    config.database_path
                 );
+            }
+
+            // Google Sheets mirror: the whole crawl is offered to the sheet and the
+            // Apps Script decides what is actually new (dedup by id), so this works
+            // both with and without --save.
+            if let Some(sink) = GoogleSheetSink::from_config(&config) {
+                match sink.append(&items).await {
+                    Ok(result) => info!(
+                        "Đã đẩy {} dòng mới lên Google Sheet (bỏ qua {} dòng đã tồn tại).",
+                        result.appended_ids.len(),
+                        result.skipped
+                    ),
+                    Err(err) => warn!("Không đẩy được lên Google Sheet: {}", err),
+                }
             }
 
             if let Some(export_path) = export {
@@ -355,6 +378,13 @@ async fn main() -> anyhow::Result<()> {
 
             info!("✅ 24/7 Daemon đã sẵn sàng hoạt động. Nhấn Ctrl+C để dừng.");
 
+            // Optional Google Sheets mirror. It is resolved once at startup so a
+            // malformed URL does not abort every cycle.
+            let sheet_sink = GoogleSheetSink::from_config(&config);
+            if sheet_sink.is_some() {
+                info!("📊 Đã bật Google Sheet sink: tin mới sẽ được đẩy lên bảng tính.");
+            }
+
             loop {
                 info!("🔄 [Daemon] Bắt đầu chu kỳ cào tin tức tự động...");
                 let items = manager.scrape_all().await;
@@ -363,15 +393,45 @@ async fn main() -> anyhow::Result<()> {
                     items.len()
                 );
 
-                match storage.save_batch(&items).await {
-                    Ok(new_count) => {
+                match storage.insert_new(&items).await {
+                    Ok(new_items) => {
                         info!(
                             "💾 [Daemon] Đã lưu thành công {} tin tức mới vào cơ sở dữ liệu.",
-                            new_count
+                            new_items.len()
                         );
 
-                        // Broadcast notification if new items were detected and bot is active
-                        if new_count > 0 {
+                        // On hosts with an ephemeral disk (Render Free) the SQLite file is
+                        // wiped on every redeploy, so the local database alone would report
+                        // all items as "new" again. The sheet is durable, therefore it is the
+                        // sheet's answer that decides what is genuinely new.
+                        let mut delivered: Vec<NewsItem> = new_items.clone();
+                        if let Some(sink) = &sheet_sink {
+                            match sink.append(&new_items).await {
+                                Ok(result) => {
+                                    info!(
+                                        "📊 [Daemon] Đã đẩy {} dòng mới lên Google Sheet (bỏ qua {} dòng đã tồn tại).",
+                                        result.appended_ids.len(),
+                                        result.skipped
+                                    );
+                                    delivered = GoogleSheetSink::filter_appended(
+                                        &new_items,
+                                        &result.appended_ids,
+                                    )
+                                    .into_iter()
+                                    .cloned()
+                                    .collect();
+                                }
+                                Err(err) => {
+                                    warn!(
+                                        "⚠️ [Daemon] Không đẩy được lên Google Sheet, dùng dữ liệu SQLite: {}",
+                                        err
+                                    );
+                                }
+                            }
+                        }
+
+                        // Broadcast notification if genuinely new items were detected
+                        if !delivered.is_empty() {
                             if let Some(bot) = &bot_service {
                                 let mut subscribers =
                                     storage.get_subscribers().await.unwrap_or_default();
@@ -386,10 +446,10 @@ async fn main() -> anyhow::Result<()> {
                                 }
 
                                 if !subscribers.is_empty() {
-                                    let latest_new =
-                                        storage.get_latest(5).await.unwrap_or_default();
+                                    let digest: Vec<NewsItem> =
+                                        delivered.iter().take(5).cloned().collect();
                                     let sent =
-                                        bot.broadcast_notification(&subscribers, &latest_new).await;
+                                        bot.broadcast_notification(&subscribers, &digest).await;
                                     info!(
                                         "📢 [Daemon] Đã gửi thông báo tin mới tới {} chats.",
                                         sent
@@ -487,6 +547,40 @@ async fn main() -> anyhow::Result<()> {
                 "✅ Đã xuất thành công {} tin tức ra file: {}",
                 count, output
             );
+        }
+
+        Commands::SyncSheet { limit } => {
+            let Some(sink) = GoogleSheetSink::from_config(&config) else {
+                anyhow::bail!(
+                    "GOOGLE_SHEET_WEBHOOK_URL chưa được thiết lập. Xem hướng dẫn trong README.md (mục Google Sheets)."
+                );
+            };
+
+            let storage = SqliteStorage::new(&config.database_path)?;
+            storage.init().await?;
+            let items = storage.get_latest(limit).await?;
+
+            if items.is_empty() {
+                println!(
+                    "⚠️  Không có mục nào trong SQLite ({}). Hãy chạy `crawl --save` trước.",
+                    config.database_path
+                );
+                return Ok(());
+            }
+
+            info!(
+                "📊 Đang đẩy {} mục tin tức lên Google Sheet...",
+                items.len()
+            );
+            let result = sink.append(&items).await?;
+
+            println!("\n==============================================");
+            println!("        ĐỒNG BỘ GOOGLE SHEETS                  ");
+            println!("==============================================");
+            println!("📤 Số dòng gửi đi:       {}", result.total);
+            println!("✅ Số dòng thêm mới:     {}", result.appended_ids.len());
+            println!("⏭  Số dòng đã tồn tại:   {}", result.skipped);
+            println!("==============================================\n");
         }
 
         Commands::Stats => {

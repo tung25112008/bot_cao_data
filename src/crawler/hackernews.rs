@@ -142,7 +142,7 @@ impl HackerNewsScraper {
                 item = item.with_summary(summ);
             }
         }
-        item = item.with_category_or_lang("HackerNews");
+        item = item.with_category_or_lang(self.category.label());
 
         Ok(Some(item))
     }

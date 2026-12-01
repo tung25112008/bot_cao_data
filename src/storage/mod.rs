@@ -16,6 +16,10 @@ pub trait Storage: Send + Sync {
     /// Save a batch of news items in a single transaction (returns count of newly inserted items)
     async fn save_batch(&self, items: &[NewsItem]) -> Result<usize>;
 
+    /// Save a batch and return only the items that were actually newly inserted,
+    /// so callers can forward exactly those to an external sink.
+    async fn insert_new(&self, items: &[NewsItem]) -> Result<Vec<NewsItem>>;
+
     /// Retrieve the most recently published/scraped items across all sources
     async fn get_latest(&self, limit: usize) -> Result<Vec<NewsItem>>;
 

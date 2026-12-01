@@ -6,6 +6,7 @@ pub mod config;
 pub mod crawler;
 pub mod error;
 pub mod models;
+pub mod sink;
 pub mod storage;
 
 pub use bot::{
@@ -25,6 +26,7 @@ pub use crawler::{
 };
 pub use error::{AppError, Result};
 pub use models::{NewsItem, NewsSource};
+pub use sink::{GoogleSheetSink, SheetAppendResult, SheetRow};
 pub use storage::{
     export_items_to_json, import_items_from_json, items_to_json_string, sqlite::SqliteStorage,
     Storage,

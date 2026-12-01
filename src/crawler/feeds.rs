@@ -138,6 +138,9 @@ impl FeedScraper {
         let mut items = Vec::new();
         let mut in_entry = false;
         let mut current_tag = String::new();
+        // Set once a plausible feed root element is seen, so that a document which
+        // is not a feed at all can be reported instead of silently yielding 0 items.
+        let mut root_seen = false;
 
         let mut title: Option<String> = None;
         let mut url: Option<String> = None;
@@ -153,6 +156,10 @@ impl FeedScraper {
                 Ok(Event::Start(ref e)) => {
                     let tag_name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                     current_tag = tag_name.clone();
+
+                    if matches!(tag_name.as_str(), "feed" | "rss" | "channel") {
+                        root_seen = true;
+                    }
 
                     if tag_name == "entry" {
                         in_entry = true;
@@ -271,6 +278,13 @@ impl FeedScraper {
                 _ => {}
             }
             buf.clear();
+        }
+
+        if !root_seen {
+            return Err(AppError::FeedParse(format!(
+                "{} không trả về RSS/Atom hợp lệ (không tìm thấy thẻ <feed>/<rss>)",
+                self.feed_url
+            )));
         }
 
         debug!("Parsed {} items using Atom XML parser.", items.len());

@@ -23,6 +23,9 @@ pub enum AppError {
     #[error("Telegram bot error: {0}")]
     Bot(String),
 
+    #[error("Output sink error: {0}")]
+    Sink(String),
+
     #[error("General error: {0}")]
     Other(String),
 }

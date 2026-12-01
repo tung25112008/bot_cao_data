@@ -9,6 +9,10 @@ pub struct AppConfig {
     pub user_agent: String,
     pub telegram_bot_token: Option<String>,
     pub telegram_chat_id: Option<String>,
+    /// Google Apps Script Web App URL that appends rows to a Google Sheet.
+    pub google_sheet_webhook_url: Option<String>,
+    /// Optional shared secret checked by the Apps Script sink.
+    pub google_sheet_secret: Option<String>,
 }
 
 impl AppConfig {
@@ -35,6 +39,15 @@ impl AppConfig {
         let telegram_bot_token = std::env::var("TELEGRAM_BOT_TOKEN").ok();
         let telegram_chat_id = std::env::var("TELEGRAM_CHAT_ID").ok();
 
+        // Blank values (common when a Render env var is declared with `sync: false`)
+        // are treated as "not configured" rather than as an empty URL.
+        let google_sheet_webhook_url = std::env::var("GOOGLE_SHEET_WEBHOOK_URL")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let google_sheet_secret = std::env::var("GOOGLE_SHEET_SECRET")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+
         Ok(Self {
             database_path,
             crawl_interval: Duration::from_secs(crawl_interval_secs),
@@ -42,6 +55,8 @@ impl AppConfig {
             user_agent,
             telegram_bot_token,
             telegram_chat_id,
+            google_sheet_webhook_url,
+            google_sheet_secret,
         })
     }
 }

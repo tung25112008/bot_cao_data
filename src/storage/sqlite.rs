@@ -180,6 +180,10 @@ impl Storage for SqliteStorage {
     }
 
     async fn save_batch(&self, items: &[NewsItem]) -> Result<usize> {
+        Ok(self.insert_new(items).await?.len())
+    }
+
+    async fn insert_new(&self, items: &[NewsItem]) -> Result<Vec<NewsItem>> {
         let mut conn = self
             .conn
             .lock()
@@ -187,7 +191,7 @@ impl Storage for SqliteStorage {
         let tx = conn
             .transaction()
             .map_err(|e| AppError::Storage(e.to_string()))?;
-        let mut count = 0;
+        let mut inserted: Vec<NewsItem> = Vec::new();
 
         {
             let mut stmt = tx.prepare(
@@ -221,14 +225,14 @@ impl Storage for SqliteStorage {
                     })?;
 
                 if affected > 0 {
-                    count += 1;
+                    inserted.push(item.clone());
                 }
             }
         }
 
         tx.commit()
             .map_err(|e| AppError::Storage(format!("Failed to commit batch transaction: {}", e)))?;
-        Ok(count)
+        Ok(inserted)
     }
 
     async fn get_latest(&self, limit: usize) -> Result<Vec<NewsItem>> {

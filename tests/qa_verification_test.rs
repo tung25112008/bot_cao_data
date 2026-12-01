@@ -172,7 +172,7 @@ fn test_format_digest_empty_and_large() {
     let empty: Vec<NewsItem> = Vec::new();
     let chunks = format_items_digest("Header", &empty);
     assert_eq!(chunks.len(), 1);
-    assert!(chunks[0].contains("Chưa có tin tức"));
+    assert!(chunks[0].contains("Không có tin tức"));
 
     // Multiple large items
     let large_items: Vec<NewsItem> = (0..50)

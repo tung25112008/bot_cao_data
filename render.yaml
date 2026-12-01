@@ -8,6 +8,18 @@
 # 1. Background Worker (type: worker): Chạy daemon thuần túy, không cần mở cổng HTTP.
 # 2. Web Service Free (type: web, plan: free): Chạy 24/7 hoàn toàn MIỄN PHÍ trên Render Free Tier,
 #    kèm HTTP health check tích hợp tự động qua biến môi trường PORT=10000.
+#
+# LƯU Ý VỀ DỮ LIỆU:
+#   Cả 2 service đều ghi SQLite vào /data/tech_news.db nhưng KHÔNG khai báo `disk:`
+#   vì Render Free Tier không hỗ trợ persistent disk → file DB bị xoá mỗi lần deploy lại.
+#   Cách khắc phục MIỄN PHÍ: bật Google Sheet sink (GOOGLE_SHEET_WEBHOOK_URL +
+#   GOOGLE_SHEET_SECRET). Sheet là nơi lưu bền vững và cũng là nơi chống trùng, nên
+#   sau mỗi lần redeploy tool sẽ không gửi lại tin cũ. Xem scripts/GoogleSheetSink.gs.
+#   Nếu dùng gói Starter và muốn DB bền tại chỗ, thêm vào service:
+#       disk:
+#         name: tech-news-data
+#         mountPath: /data
+#         sizeGB: 1
 # ==============================================================================
 
 services:
@@ -35,6 +47,10 @@ services:
         sync: false # Nhập BotFather Token khi deploy trên Dashboard Render
       - key: TELEGRAM_CHAT_ID
         sync: false # Nhập ID Channel/Group nhận tin (tùy chọn)
+      - key: GOOGLE_SHEET_WEBHOOK_URL
+        sync: false # Dán URL Apps Script Web App (xem scripts/GoogleSheetSink.gs)
+      - key: GOOGLE_SHEET_SECRET
+        sync: false # Phải khớp Script property SHARED_SECRET trong Apps Script
 
   # ----------------------------------------------------------------------------
   # Service 2: Web Service (HOÀN TOÀN MIỄN PHÍ - Render Free Tier 24/7)
@@ -63,3 +79,7 @@ services:
         sync: false # Nhập BotFather Token khi deploy trên Dashboard Render
       - key: TELEGRAM_CHAT_ID
         sync: false # Nhập ID Channel/Group nhận tin (tùy chọn)
+      - key: GOOGLE_SHEET_WEBHOOK_URL
+        sync: false # Dán URL Apps Script Web App (xem scripts/GoogleSheetSink.gs)
+      - key: GOOGLE_SHEET_SECRET
+        sync: false # Phải khớp Script property SHARED_SECRET trong Apps Script

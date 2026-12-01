@@ -233,7 +233,8 @@ fn test_telegram_message_formatting() {
     assert!(welcome.contains("/subscribe"));
 
     let help = format_help_message();
-    assert!(help.contains("/search <từ khóa>"));
+    // Telegram is used in HTML parse mode, so the placeholder args are entity-escaped.
+    assert!(help.contains("/search &lt;từ khóa&gt;"));
 
     let stats = format_stats_message(100, 30, 25, 45, 12);
     assert!(stats.contains("100"));

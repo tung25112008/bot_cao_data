@@ -18,10 +18,11 @@
 3. [Hướng dẫn tạo Bot Telegram & Lấy Token](#-hướng-dẫn-tạo-bot-telegram--lấy-token)
 4. [Cấu hình biến môi trường (.env)](#-cấu-hình-biến-môi-trường-env)
 5. [Cài đặt & Chạy cục bộ (Local)](#-cài-đặt--chạy-cục-bộ-local)
-6. [Đóng gói Docker siêu nhẹ (~15MB)](#-đóng-gói-docker-siêu-nhẹ-15mb)
-7. [Triển khai 24/7 lên Render.com (Miễn phí 100%)](#-triển-khai-247-lên-rendercom-miễn-phí-100)
-8. [Danh sách lệnh Telegram Bot](#-danh-sách-lệnh-telegram-bot)
-9. [Kiểm thử & Đảm bảo chất lượng (QA)](#-kiểm-thử--đảm-bảo-chất-lượng-qa)
+6. [Lưu dữ liệu lên Google Sheets (tuỳ chọn)](#-lưu-dữ-liệu-lên-google-sheets-tuỳ-chọn)
+7. [Đóng gói Docker siêu nhẹ (~15MB)](#-đóng-gói-docker-siêu-nhẹ-15mb)
+8. [Triển khai 24/7 lên Render.com (Miễn phí 100%)](#-triển-khai-247-lên-rendercom-miễn-phí-100)
+9. [Danh sách lệnh Telegram Bot](#-danh-sách-lệnh-telegram-bot)
+10. [Kiểm thử & Đảm bảo chất lượng (QA)](#-kiểm-thử--đảm-bảo-chất-lượng-qa)
 
 ---
 
@@ -182,6 +183,8 @@ Nội dung chi tiết của file `.env`:
 | `HTTP_USER_AGENT` | Không | *(Chrome 122)* | User-Agent gửi kèm trong HTTP headers khi gửi request đến các nguồn tin tức. |
 | `RUST_LOG` | Không | `info` | Mức độ ghi log hệ thống (`trace`, `debug`, `info`, `warn`, `error`). |
 | `PORT` | Tùy chọn | `10000` | Cổng HTTP Health Check tự động (khi deploy làm Free Web Service trên Render/PaaS). |
+| `GOOGLE_SHEET_WEBHOOK_URL` | Tùy chọn | *(trống)* | URL Apps Script Web App để ghi tin mới lên Google Sheet. Để trống = tắt tính năng này. Xem [mục Google Sheets](#-lưu-dữ-liệu-lên-google-sheets-tuỳ-chọn). |
+| `GOOGLE_SHEET_SECRET` | Tùy chọn | *(trống)* | Chuỗi bí mật dùng chung, phải khớp Script property `SHARED_SECRET` bên Apps Script. Nên đặt. |
 
 ---
 
@@ -239,6 +242,135 @@ cargo run -- daemon --no-bot
 # Chỉ chạy riêng Telegram Bot ở tiền cảnh (không lặp scheduler)
 cargo run -- bot
 ```
+
+---
+
+## 📊 Lưu dữ liệu lên Google Sheets (tuỳ chọn)
+
+Mặc định tool ghi vào SQLite. Nếu bạn bật thêm sink này, mọi tin **mới** cũng được
+đẩy lên một Google Sheet để xem, lọc, chia sẻ hoặc dùng làm báo cáo.
+
+Nó giải quyết 2 việc cùng lúc:
+
+1. **Dữ liệu bền vững miễn phí.** Trên Render Free Tier không có persistent disk nên
+   file SQLite bị xoá sau mỗi lần deploy. Google Sheet thì không.
+2. **Chống gửi trùng Telegram.** Sheet đọc cột `ID` trước khi ghi, nên dòng đã có sẽ
+   bị bỏ qua. Nhờ đó, sau khi redeploy (SQLite trắng), tool **không** bắn lại tin cũ.
+
+### Cách hoạt động
+
+```
+daemon ──POST JSON──► Apps Script Web App ──► Google Sheet
+                      (đọc cột A = ID, bỏ dòng đã tồn tại)
+       ◄── {"ok":true,"appended":["hn_ab12…"],"skipped":7,"total":30} ──
+```
+
+Phía Rust **không** cần Google Cloud project, OAuth client, service-account JSON
+hay Google Sheets API key. Toàn bộ quyền ghi nằm trong Apps Script gắn với chính
+bảng tính của bạn — thứ duy nhất cần là URL Web App.
+
+### Cài đặt (làm 1 lần, khoảng 2 phút)
+
+**Bước 1.** Tạo một Google Sheet trống, đặt tên tuỳ ý (ví dụ `Tech News`).
+
+**Bước 2.** Trong Sheet: **Extensions → Apps Script**.
+
+**Bước 3.** Xoá toàn bộ code mẫu, dán nội dung file
+[`scripts/GoogleSheetSink.gs`](scripts/GoogleSheetSink.gs) vào, bấm **Save** (Ctrl+S).
+
+**Bước 4.** (Nên làm) **Project Settings → Script properties → Add property**:
+
+| Property | Value |
+| :--- | :--- |
+| `SHARED_SECRET` | một chuỗi bí mật bất kỳ, ví dụ `technews-2026-x7Kq` |
+
+**Bước 5.** **Deploy → New deployment → Select type: Web app**
+
+| Trường | Giá trị |
+| :--- | :--- |
+| Description | `Tech News Sink` |
+| Execute as | **Me** |
+| Who has access | **Anyone** ← bắt buộc, nếu không Rust sẽ nhận về trang HTML đăng nhập |
+
+Bấm **Deploy**, cấp quyền, rồi copy **Web app URL** (dạng
+`https://script.google.com/macros/s/AKfy…/exec`).
+
+**Bước 6.** Đặt biến môi trường cho tool:
+
+```bash
+GOOGLE_SHEET_WEBHOOK_URL=https://script.google.com/macros/s/AKfy…/exec
+GOOGLE_SHEET_SECRET=technews-2026-x7Kq
+```
+
+> ⚠️ Mỗi lần sửa code trong Apps Script phải **Deploy → Manage deployments → Edit →
+> Version: New version**, nếu không URL cũ vẫn chạy code cũ.
+
+### Các cột trong Google Sheet
+
+Tab mặc định tên `News`, header được tạo tự động ở lần ghi đầu tiên:
+
+| Cột | Nội dung |
+| :--- | :--- |
+| `ID` | Khoá chống trùng (dùng nội bộ, đừng sửa) |
+| `Title` | Tiêu đề bài / tên repo |
+| `URL` | Link gốc |
+| `Source` | Hacker News, GitHub Trending, TechCrunch, Dev.to, The Verge |
+| `Author` | Tác giả / chủ repo |
+| `Score` | Điểm HN / số star |
+| `Comments` | Số bình luận |
+| `Published At` | Thời điểm đăng (ISO 8601, UTC) |
+| `Summary` | Mô tả ngắn |
+| `Category` | Ngôn ngữ lập trình hoặc chuyên mục |
+| `Scraped At` | Thời điểm tool cào được tin |
+
+### Kiểm tra sink có hoạt động không
+
+Mở thẳng **Web app URL** bằng trình duyệt, phải thấy JSON:
+
+```json
+{"ok":true,"message":"Tech News Scraper Google Sheet sink is alive","sheet":"News","rows":0}
+```
+
+Nếu thấy trang đăng nhập Google hoặc HTML → chưa đặt *Who has access: Anyone*.
+Nếu thấy `{"ok":false,"error":"Invalid shared secret"}` → `GOOGLE_SHEET_SECRET` không khớp.
+
+Trong Apps Script editor bạn cũng có thể chọn hàm `testAppend` → **Run** để ghi thử 1 dòng.
+
+### Cách dùng từ tool
+
+```bash
+# Đẩy toàn bộ dữ liệu đang có trong SQLite lên Sheet (backfill / chạy lại khi cần)
+tech-news-scraper sync-sheet --limit 1000
+
+# Daemon: tự đẩy tin mới mỗi chu kỳ; Telegram chỉ báo cho dòng Sheet thật sự thêm mới
+tech-news-scraper daemon
+
+# Crawl một lần: mọi tin cào được đều được gửi lên, Sheet tự lọc dòng trùng
+tech-news-scraper crawl --limit 20
+```
+
+Log tương ứng khi chạy:
+
+```
+📊 [Daemon] Đã đẩy 12 dòng mới lên Google Sheet (bỏ qua 18 dòng đã tồn tại).
+📢 [Daemon] Đã gửi thông báo tin mới tới 1 chats.
+```
+
+Nếu Sheet lỗi (sai URL, mất mạng, hết quota), tool chỉ ghi `warn!` và **vẫn chạy
+tiếp** bằng SQLite — sink không bao giờ làm chết daemon.
+
+### Giới hạn cần biết
+
+| Giới hạn | Thực tế |
+| :--- | :--- |
+| Apps Script: ~6 phút / lần chạy | Chu kỳ 30 phút → thừa sức |
+| Apps Script: quota 90 phút thực thi/ngày (tài khoản cá nhân) | Mỗi lần ghi ~1 giây → không đáng kể |
+| Google Sheet: 10 triệu ô | 11 cột → ~900.000 dòng, đủ dùng nhiều năm |
+| Ghi đồng thời | Apps Script dùng `LockService` nên không bị trùng dòng |
+
+Đây **không** phải cơ sở dữ liệu giao dịch: đừng dùng Sheet làm nơi ghi song song
+tần suất cao. Muốn SQLite bền vững tại chỗ thì nâng Render lên gói Starter và thêm
+`disk` mount tại `/data` (xem ghi chú trong [`render.yaml`](render.yaml)).
 
 ---
 
