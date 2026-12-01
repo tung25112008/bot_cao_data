@@ -1,7 +1,7 @@
-use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::Utc;
 use rusqlite::{params, Connection};
+use std::sync::{Arc, Mutex};
 use tracing::info;
 
 use crate::error::{AppError, Result};
@@ -17,7 +17,10 @@ impl SqliteStorage {
     /// Create or open a SQLite database at the specified file path
     pub fn new(path: &str) -> Result<Self> {
         let conn = Connection::open(path).map_err(|e| {
-            AppError::Storage(format!("Failed to open SQLite database at '{}': {}", path, e))
+            AppError::Storage(format!(
+                "Failed to open SQLite database at '{}': {}",
+                path, e
+            ))
         })?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -87,7 +90,10 @@ fn row_to_item(row: &rusqlite::Row) -> rusqlite::Result<NewsItem> {
 #[async_trait]
 impl Storage for SqliteStorage {
     async fn init(&self) -> Result<()> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
 
         // 1. Create table for news items
         conn.execute(
@@ -142,7 +148,10 @@ impl Storage for SqliteStorage {
     }
 
     async fn save_item(&self, item: &NewsItem) -> Result<bool> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let published_at_str = item.published_at.map(|dt| dt.to_rfc3339());
         let scraped_at_str = item.scraped_at.to_rfc3339();
         let source_str = item.source.code();
@@ -171,8 +180,13 @@ impl Storage for SqliteStorage {
     }
 
     async fn save_batch(&self, items: &[NewsItem]) -> Result<usize> {
-        let mut conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
-        let tx = conn.transaction().map_err(|e| AppError::Storage(e.to_string()))?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let mut count = 0;
 
         {
@@ -188,20 +202,23 @@ impl Storage for SqliteStorage {
                 let scraped_at_str = item.scraped_at.to_rfc3339();
                 let source_str = item.source.code();
 
-                let affected = stmt.execute(params![
-                    item.id,
-                    item.title,
-                    item.url,
-                    item.author,
-                    item.score,
-                    item.comments,
-                    published_at_str,
-                    source_str,
-                    item.summary,
-                    item.category_or_lang,
-                    scraped_at_str,
-                ])
-                .map_err(|e| AppError::Storage(format!("Failed to insert batch item: {}", e)))?;
+                let affected = stmt
+                    .execute(params![
+                        item.id,
+                        item.title,
+                        item.url,
+                        item.author,
+                        item.score,
+                        item.comments,
+                        published_at_str,
+                        source_str,
+                        item.summary,
+                        item.category_or_lang,
+                        scraped_at_str,
+                    ])
+                    .map_err(|e| {
+                        AppError::Storage(format!("Failed to insert batch item: {}", e))
+                    })?;
 
                 if affected > 0 {
                     count += 1;
@@ -209,12 +226,16 @@ impl Storage for SqliteStorage {
             }
         }
 
-        tx.commit().map_err(|e| AppError::Storage(format!("Failed to commit batch transaction: {}", e)))?;
+        tx.commit()
+            .map_err(|e| AppError::Storage(format!("Failed to commit batch transaction: {}", e)))?;
         Ok(count)
     }
 
     async fn get_latest(&self, limit: usize) -> Result<Vec<NewsItem>> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let mut stmt = conn.prepare(
             "SELECT id, title, url, author, score, comments, published_at, source, summary, category_or_lang, scraped_at
              FROM news_items
@@ -223,7 +244,8 @@ impl Storage for SqliteStorage {
         )
         .map_err(|e| AppError::Storage(e.to_string()))?;
 
-        let rows = stmt.query_map(params![limit as i64], row_to_item)
+        let rows = stmt
+            .query_map(params![limit as i64], row_to_item)
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
         let mut items = Vec::new();
@@ -235,7 +257,10 @@ impl Storage for SqliteStorage {
     }
 
     async fn get_by_source(&self, source: &NewsSource, limit: usize) -> Result<Vec<NewsItem>> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let source_code = source.code();
         let mut stmt = conn.prepare(
             "SELECT id, title, url, author, score, comments, published_at, source, summary, category_or_lang, scraped_at
@@ -246,7 +271,8 @@ impl Storage for SqliteStorage {
         )
         .map_err(|e| AppError::Storage(e.to_string()))?;
 
-        let rows = stmt.query_map(params![source_code, limit as i64], row_to_item)
+        let rows = stmt
+            .query_map(params![source_code, limit as i64], row_to_item)
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
         let mut items = Vec::new();
@@ -258,7 +284,10 @@ impl Storage for SqliteStorage {
     }
 
     async fn get_news_feeds(&self, limit: usize) -> Result<Vec<NewsItem>> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let mut stmt = conn.prepare(
             "SELECT id, title, url, author, score, comments, published_at, source, summary, category_or_lang, scraped_at
              FROM news_items
@@ -268,7 +297,8 @@ impl Storage for SqliteStorage {
         )
         .map_err(|e| AppError::Storage(e.to_string()))?;
 
-        let rows = stmt.query_map(params![limit as i64], row_to_item)
+        let rows = stmt
+            .query_map(params![limit as i64], row_to_item)
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
         let mut items = Vec::new();
@@ -280,7 +310,10 @@ impl Storage for SqliteStorage {
     }
 
     async fn search(&self, keyword: &str, limit: usize) -> Result<Vec<NewsItem>> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let pattern = format!("%{}%", keyword.trim());
         let mut stmt = conn.prepare(
             "SELECT id, title, url, author, score, comments, published_at, source, summary, category_or_lang, scraped_at
@@ -291,7 +324,8 @@ impl Storage for SqliteStorage {
         )
         .map_err(|e| AppError::Storage(e.to_string()))?;
 
-        let rows = stmt.query_map(params![pattern, limit as i64], row_to_item)
+        let rows = stmt
+            .query_map(params![pattern, limit as i64], row_to_item)
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
         let mut items = Vec::new();
@@ -303,35 +337,52 @@ impl Storage for SqliteStorage {
     }
 
     async fn add_subscriber(&self, chat_id: i64) -> Result<bool> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         let now = Utc::now().to_rfc3339();
 
-        let affected = conn.execute(
-            "INSERT OR IGNORE INTO subscribers (chat_id, subscribed_at) VALUES (?1, ?2)",
-            params![chat_id, now],
-        )
-        .map_err(|e| AppError::Storage(format!("Failed to add subscriber {}: {}", chat_id, e)))?;
+        let affected = conn
+            .execute(
+                "INSERT OR IGNORE INTO subscribers (chat_id, subscribed_at) VALUES (?1, ?2)",
+                params![chat_id, now],
+            )
+            .map_err(|e| {
+                AppError::Storage(format!("Failed to add subscriber {}: {}", chat_id, e))
+            })?;
 
         Ok(affected > 0)
     }
 
     async fn remove_subscriber(&self, chat_id: i64) -> Result<bool> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
-        let affected = conn.execute(
-            "DELETE FROM subscribers WHERE chat_id = ?1",
-            params![chat_id],
-        )
-        .map_err(|e| AppError::Storage(format!("Failed to remove subscriber {}: {}", chat_id, e)))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let affected = conn
+            .execute(
+                "DELETE FROM subscribers WHERE chat_id = ?1",
+                params![chat_id],
+            )
+            .map_err(|e| {
+                AppError::Storage(format!("Failed to remove subscriber {}: {}", chat_id, e))
+            })?;
 
         Ok(affected > 0)
     }
 
     async fn get_subscribers(&self) -> Result<Vec<i64>> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
-        let mut stmt = conn.prepare("SELECT chat_id FROM subscribers ORDER BY chat_id ASC")
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let mut stmt = conn
+            .prepare("SELECT chat_id FROM subscribers ORDER BY chat_id ASC")
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
-        let rows = stmt.query_map([], |row| row.get::<_, i64>(0))
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
             .map_err(|e| AppError::Storage(e.to_string()))?;
 
         let mut subscribers = Vec::new();
@@ -343,20 +394,28 @@ impl Storage for SqliteStorage {
     }
 
     async fn count_items(&self) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
-        let count: i64 = conn.query_row("SELECT COUNT(*) FROM news_items", [], |r| r.get(0))
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM news_items", [], |r| r.get(0))
             .map_err(|e| AppError::Storage(e.to_string()))?;
         Ok(count as usize)
     }
 
     async fn count_items_by_source(&self, source: &NewsSource) -> Result<usize> {
-        let conn = self.conn.lock().map_err(|e| AppError::Storage(e.to_string()))?;
-        let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM news_items WHERE source = ?1",
-            params![source.code()],
-            |r| r.get(0),
-        )
-        .map_err(|e| AppError::Storage(e.to_string()))?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|e| AppError::Storage(e.to_string()))?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM news_items WHERE source = ?1",
+                params![source.code()],
+                |r| r.get(0),
+            )
+            .map_err(|e| AppError::Storage(e.to_string()))?;
         Ok(count as usize)
     }
 }
@@ -392,7 +451,13 @@ mod tests {
         assert!(!duplicate);
 
         assert_eq!(storage.count_items().await.unwrap(), 1);
-        assert_eq!(storage.count_items_by_source(&NewsSource::HackerNews).await.unwrap(), 1);
+        assert_eq!(
+            storage
+                .count_items_by_source(&NewsSource::HackerNews)
+                .await
+                .unwrap(),
+            1
+        );
 
         // Fetch latest
         let latest = storage.get_latest(10).await.expect("get latest");
@@ -408,12 +473,19 @@ mod tests {
         storage.init().await.expect("init db");
 
         let items = vec![
-            NewsItem::new("HN Story 1", "https://hn.com/1", NewsSource::HackerNews)
-                .with_score(200),
-            NewsItem::new("GitHub Repo 1", "https://github.com/org/repo1", NewsSource::GitHubTrending)
-                .with_category_or_lang("Rust"),
-            NewsItem::new("TechCrunch Article 1", "https://techcrunch.com/art1", NewsSource::TechCrunch)
-                .with_summary("AI investment surges in Q3"),
+            NewsItem::new("HN Story 1", "https://hn.com/1", NewsSource::HackerNews).with_score(200),
+            NewsItem::new(
+                "GitHub Repo 1",
+                "https://github.com/org/repo1",
+                NewsSource::GitHubTrending,
+            )
+            .with_category_or_lang("Rust"),
+            NewsItem::new(
+                "TechCrunch Article 1",
+                "https://techcrunch.com/art1",
+                NewsSource::TechCrunch,
+            )
+            .with_summary("AI investment surges in Q3"),
             NewsItem::new("Dev.to Post 1", "https://dev.to/post1", NewsSource::DevTo)
                 .with_summary("Understanding async in Rust"),
         ];
@@ -422,11 +494,17 @@ mod tests {
         assert_eq!(inserted, 4);
 
         // Filter by source
-        let hn_items = storage.get_by_source(&NewsSource::HackerNews, 10).await.unwrap();
+        let hn_items = storage
+            .get_by_source(&NewsSource::HackerNews, 10)
+            .await
+            .unwrap();
         assert_eq!(hn_items.len(), 1);
         assert_eq!(hn_items[0].title, "HN Story 1");
 
-        let gh_items = storage.get_by_source(&NewsSource::GitHubTrending, 10).await.unwrap();
+        let gh_items = storage
+            .get_by_source(&NewsSource::GitHubTrending, 10)
+            .await
+            .unwrap();
         assert_eq!(gh_items.len(), 1);
 
         // Filter tech news feeds

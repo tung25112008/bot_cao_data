@@ -11,11 +11,8 @@ pub enum AppError {
     #[error("Feed XML parsing error: {0}")]
     FeedParse(String),
 
-    #[error("Scraper error ({source}): {message}")]
-    Scraper {
-        source: String,
-        message: String,
-    },
+    #[error("Scraper error ({scraper}): {message}")]
+    Scraper { scraper: String, message: String },
 
     #[error("Storage error: {0}")]
     Storage(String),

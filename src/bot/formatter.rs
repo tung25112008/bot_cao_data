@@ -79,7 +79,10 @@ pub fn format_item_card(item: &NewsItem, idx: usize) -> String {
 /// Format multiple news items into message chunks (respecting Telegram's 4096 character limit)
 pub fn format_items_digest(header: &str, items: &[NewsItem]) -> Vec<String> {
     if items.is_empty() {
-        return vec![format!("{}<i>Không có tin tức nào được tìm thấy.</i>", header)];
+        return vec![format!(
+            "{}<i>Không có tin tức nào được tìm thấy.</i>",
+            header
+        )];
     }
 
     let mut chunks = Vec::new();
@@ -167,7 +170,10 @@ mod tests {
 
     #[test]
     fn test_escape_html() {
-        assert_eq!(escape_html("Hello <world> & friends"), "Hello &lt;world&gt; &amp; friends");
+        assert_eq!(
+            escape_html("Hello <world> & friends"),
+            "Hello &lt;world&gt; &amp; friends"
+        );
     }
 
     #[test]
@@ -205,7 +211,10 @@ mod tests {
         for i in 1..=30 {
             items.push(
                 NewsItem::new(
-                    format!("Very long title {} with additional technical explanations", i),
+                    format!(
+                        "Very long title {} with additional technical explanations",
+                        i
+                    ),
                     format!("https://example.com/{}", i),
                     NewsSource::TechCrunch,
                 )

@@ -1,10 +1,10 @@
 use chrono::Utc;
 use tech_news_scraper::{
-    escape_html, export_items_to_json, format_help_message, format_item_card,
-    format_items_digest, format_source_badge, format_stats_message, format_welcome_message,
-    import_items_from_json, items_to_json_string, BotCommand, NewsItem, NewsSource,
-    SqliteStorage, Storage,
+    escape_html, export_items_to_json, format_help_message, format_item_card, format_items_digest,
+    format_stats_message, format_welcome_message, import_items_from_json, items_to_json_string,
+    BotCommand, NewsItem, NewsSource, SqliteStorage, Storage,
 };
+use teloxide::utils::command::BotCommands;
 
 #[tokio::test]
 async fn test_sqlite_storage_lifecycle_and_crud() {
@@ -33,8 +33,20 @@ async fn test_sqlite_storage_lifecycle_and_crud() {
 
     // 3. Verify counts
     assert_eq!(storage.count_items().await.unwrap(), 1);
-    assert_eq!(storage.count_items_by_source(&NewsSource::HackerNews).await.unwrap(), 1);
-    assert_eq!(storage.count_items_by_source(&NewsSource::GitHubTrending).await.unwrap(), 0);
+    assert_eq!(
+        storage
+            .count_items_by_source(&NewsSource::HackerNews)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        storage
+            .count_items_by_source(&NewsSource::GitHubTrending)
+            .await
+            .unwrap(),
+        0
+    );
 
     // 4. Batch insertion
     let batch = vec![
@@ -72,7 +84,10 @@ async fn test_sqlite_storage_lifecycle_and_crud() {
     assert_eq!(latest.len(), 2);
 
     // 6. Query by source
-    let gh_items = storage.get_by_source(&NewsSource::GitHubTrending, 10).await.unwrap();
+    let gh_items = storage
+        .get_by_source(&NewsSource::GitHubTrending, 10)
+        .await
+        .unwrap();
     assert_eq!(gh_items.len(), 1);
     assert_eq!(gh_items[0].title, "tokio-rs/tokio");
 
@@ -86,7 +101,10 @@ async fn test_sqlite_storage_lifecycle_and_crud() {
 
     let search_ai = storage.search("artificial intelligence", 10).await.unwrap();
     assert_eq!(search_ai.len(), 1);
-    assert_eq!(search_ai[0].title, "TechCrunch Disrupt 2024 Agenda Announced");
+    assert_eq!(
+        search_ai[0].title,
+        "TechCrunch Disrupt 2024 Agenda Announced"
+    );
 }
 
 #[tokio::test]
@@ -100,14 +118,20 @@ async fn test_subscriber_management_and_stats() {
     // Add subscribers
     assert!(storage.add_subscriber(chat1).await.unwrap());
     assert!(storage.add_subscriber(chat2).await.unwrap());
-    assert!(!storage.add_subscriber(chat1).await.unwrap(), "Duplicate should return false");
+    assert!(
+        !storage.add_subscriber(chat1).await.unwrap(),
+        "Duplicate should return false"
+    );
 
     let subs = storage.get_subscribers().await.unwrap();
     assert_eq!(subs, vec![chat1, chat2]);
 
     // Remove subscriber
     assert!(storage.remove_subscriber(chat1).await.unwrap());
-    assert!(!storage.remove_subscriber(chat1).await.unwrap(), "Non-existent should return false");
+    assert!(
+        !storage.remove_subscriber(chat1).await.unwrap(),
+        "Non-existent should return false"
+    );
 
     let subs_after = storage.get_subscribers().await.unwrap();
     assert_eq!(subs_after, vec![chat2]);
@@ -116,8 +140,7 @@ async fn test_subscriber_management_and_stats() {
 #[test]
 fn test_json_export_and_import() {
     let items = vec![
-        NewsItem::new("Item One", "https://example.com/1", NewsSource::HackerNews)
-            .with_score(150),
+        NewsItem::new("Item One", "https://example.com/1", NewsSource::HackerNews).with_score(150),
         NewsItem::new("Item Two", "https://example.com/2", NewsSource::TechCrunch)
             .with_summary("Summary of item two"),
     ];
@@ -139,24 +162,51 @@ fn test_json_export_and_import() {
 
 #[test]
 fn test_telegram_bot_command_parsing() {
-    assert_eq!(BotCommand::parse("/start", "newsbot").unwrap(), BotCommand::Start);
-    assert_eq!(BotCommand::parse("/help", "newsbot").unwrap(), BotCommand::Help);
-    assert_eq!(BotCommand::parse("/latest", "newsbot").unwrap(), BotCommand::Latest);
+    assert_eq!(
+        BotCommand::parse("/start", "newsbot").unwrap(),
+        BotCommand::Start
+    );
+    assert_eq!(
+        BotCommand::parse("/help", "newsbot").unwrap(),
+        BotCommand::Help
+    );
+    assert_eq!(
+        BotCommand::parse("/latest", "newsbot").unwrap(),
+        BotCommand::Latest
+    );
     assert_eq!(BotCommand::parse("/hn", "newsbot").unwrap(), BotCommand::Hn);
-    assert_eq!(BotCommand::parse("/github", "newsbot").unwrap(), BotCommand::Github);
-    assert_eq!(BotCommand::parse("/news", "newsbot").unwrap(), BotCommand::News);
+    assert_eq!(
+        BotCommand::parse("/github", "newsbot").unwrap(),
+        BotCommand::Github
+    );
+    assert_eq!(
+        BotCommand::parse("/news", "newsbot").unwrap(),
+        BotCommand::News
+    );
     assert_eq!(
         BotCommand::parse("/search rust", "newsbot").unwrap(),
         BotCommand::Search("rust".to_string())
     );
-    assert_eq!(BotCommand::parse("/subscribe", "newsbot").unwrap(), BotCommand::Subscribe);
-    assert_eq!(BotCommand::parse("/unsubscribe", "newsbot").unwrap(), BotCommand::Unsubscribe);
-    assert_eq!(BotCommand::parse("/stats", "newsbot").unwrap(), BotCommand::Stats);
+    assert_eq!(
+        BotCommand::parse("/subscribe", "newsbot").unwrap(),
+        BotCommand::Subscribe
+    );
+    assert_eq!(
+        BotCommand::parse("/unsubscribe", "newsbot").unwrap(),
+        BotCommand::Unsubscribe
+    );
+    assert_eq!(
+        BotCommand::parse("/stats", "newsbot").unwrap(),
+        BotCommand::Stats
+    );
 }
 
 #[test]
 fn test_telegram_message_formatting() {
-    assert_eq!(escape_html("<script>alert('xss') & test</script>"), "&lt;script&gt;alert('xss') &amp; test&lt;/script&gt;");
+    assert_eq!(
+        escape_html("<script>alert('xss') & test</script>"),
+        "&lt;script&gt;alert('xss') &amp; test&lt;/script&gt;"
+    );
 
     let item = NewsItem::new(
         "OpenAI Announces GPT-5",

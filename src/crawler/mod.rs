@@ -1,20 +1,20 @@
 pub mod client;
-pub mod hackernews;
-pub mod github;
 pub mod feeds;
+pub mod github;
+pub mod hackernews;
 
-use std::sync::Arc;
-use std::collections::HashSet;
 use async_trait::async_trait;
 use futures::future::join_all;
-use tracing::{info, warn, error};
+use std::collections::HashSet;
+use std::sync::Arc;
+use tracing::{error, info, warn};
 
 use crate::error::Result;
 use crate::models::{NewsItem, NewsSource};
 pub use client::CrawlerHttpClient;
-pub use hackernews::{HackerNewsScraper, HnCategory};
-pub use github::{GitHubTrendingScraper, TrendingSince};
 pub use feeds::FeedScraper;
+pub use github::{GitHubTrendingScraper, TrendingSince};
+pub use hackernews::{HackerNewsScraper, HnCategory};
 
 /// Common async Scraper trait for all crawler modules
 #[async_trait]
@@ -49,35 +49,53 @@ impl CrawlerManager {
 
     /// Register a scraper into the manager
     pub fn register(&mut self, scraper: Arc<dyn Scraper>) {
-        info!("Registering scraper: [{}] ({})", scraper.name(), scraper.source());
+        info!(
+            "Registering scraper: [{}] ({})",
+            scraper.name(),
+            scraper.source()
+        );
         self.scrapers.push(scraper);
     }
 
     /// List all registered scrapers
     pub fn list_scrapers(&self) -> Vec<(&str, NewsSource)> {
-        self.scrapers.iter().map(|s| (s.name(), s.source())).collect()
+        self.scrapers
+            .iter()
+            .map(|s| (s.name(), s.source()))
+            .collect()
     }
 
     /// Run all scrapers concurrently and aggregate/deduplicate results
     pub async fn scrape_all(&self) -> Vec<NewsItem> {
-        info!("Starting concurrent crawl across {} scrapers...", self.scrapers.len());
+        info!(
+            "Starting concurrent crawl across {} scrapers...",
+            self.scrapers.len()
+        );
 
-        let tasks: Vec<_> = self.scrapers.iter().map(|scraper| {
-            let s = Arc::clone(scraper);
-            tokio::spawn(async move {
-                let name = s.name();
-                match s.scrape().await {
-                    Ok(items) => {
-                        info!("Scraper [{}] successfully collected {} items", name, items.len());
-                        Ok(items)
+        let tasks: Vec<_> = self
+            .scrapers
+            .iter()
+            .map(|scraper| {
+                let s = Arc::clone(scraper);
+                tokio::spawn(async move {
+                    let name = s.name();
+                    match s.scrape().await {
+                        Ok(items) => {
+                            info!(
+                                "Scraper [{}] successfully collected {} items",
+                                name,
+                                items.len()
+                            );
+                            Ok(items)
+                        }
+                        Err(err) => {
+                            error!("Scraper [{}] failed: {:?}", name, err);
+                            Err((name.to_string(), err))
+                        }
                     }
-                    Err(err) => {
-                        error!("Scraper [{}] failed: {:?}", name, err);
-                        Err((name.to_string(), err))
-                    }
-                }
+                })
             })
-        }).collect();
+            .collect();
 
         let results = join_all(tasks).await;
 
@@ -104,16 +122,22 @@ impl CrawlerManager {
 
         // Sort items by published_at (most recent first) or scraped_at as fallback
         aggregated_items.sort_by(|a, b| {
-            b.published_at.or(Some(b.scraped_at)).cmp(&a.published_at.or(Some(a.scraped_at)))
+            b.published_at
+                .or(Some(b.scraped_at))
+                .cmp(&a.published_at.or(Some(a.scraped_at)))
         });
 
-        info!("Aggregation complete. Total unique items: {}", aggregated_items.len());
+        info!(
+            "Aggregation complete. Total unique items: {}",
+            aggregated_items.len()
+        );
         aggregated_items
     }
 
     /// Scrape from a specific news source
     pub async fn scrape_source(&self, source: &NewsSource) -> Vec<NewsItem> {
-        let matching_scrapers: Vec<_> = self.scrapers
+        let matching_scrapers: Vec<_> = self
+            .scrapers
             .iter()
             .filter(|s| s.source() == *source)
             .cloned()
@@ -124,11 +148,10 @@ impl CrawlerManager {
             return Vec::new();
         }
 
-        let tasks: Vec<_> = matching_scrapers.into_iter().map(|s| {
-            tokio::spawn(async move {
-                s.scrape().await
-            })
-        }).collect();
+        let tasks: Vec<_> = matching_scrapers
+            .into_iter()
+            .map(|s| tokio::spawn(async move { s.scrape().await }))
+            .collect();
 
         let mut items = Vec::new();
         for res in join_all(tasks).await {

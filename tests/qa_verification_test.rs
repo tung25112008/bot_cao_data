@@ -1,11 +1,9 @@
+use chrono::Utc;
 use std::sync::Arc;
 use std::time::Duration;
-use chrono::Utc;
 use tech_news_scraper::{
-    escape_html, format_help_message, format_item_card, format_items_digest,
-    format_source_badge, format_stats_message, format_welcome_message,
-    AppConfig, AppError, CrawlerHttpClient, FeedScraper, GitHubTrendingScraper,
-    HackerNewsScraper, HnCategory, NewsItem, NewsSource, SqliteStorage, Storage,
+    escape_html, format_items_digest, AppError, CrawlerHttpClient, FeedScraper,
+    GitHubTrendingScraper, HnCategory, NewsItem, NewsSource, SqliteStorage, Storage,
 };
 
 #[test]
@@ -26,13 +24,16 @@ fn test_app_error_display() {
     assert_eq!(err_cfg.to_string(), "Configuration error: Missing KEY");
 
     let err_feed = AppError::FeedParse("XML invalid tag".to_string());
-    assert_eq!(err_feed.to_string(), "Feed XML parsing error: XML invalid tag");
+    assert_eq!(
+        err_feed.to_string(),
+        "Feed XML parsing error: XML invalid tag"
+    );
 
     let err_storage = AppError::Storage("Disk full".to_string());
     assert_eq!(err_storage.to_string(), "Storage error: Disk full");
 
     let err_scraper = AppError::Scraper {
-        source: "HN".to_string(),
+        scraper: "HN".to_string(),
         message: "Timeout".to_string(),
     };
     assert_eq!(err_scraper.to_string(), "Scraper error (HN): Timeout");
@@ -72,7 +73,8 @@ async fn test_sqlite_sql_injection_and_special_chars() {
     let storage = SqliteStorage::in_memory().expect("in-memory db");
     storage.init().await.expect("init db");
 
-    let malicious_title = "Title with '; DROP TABLE news_items; -- and special chars: ' \" % _ < > &";
+    let malicious_title =
+        "Title with '; DROP TABLE news_items; -- and special chars: ' \" % _ < > &";
     let item = NewsItem::new(
         malicious_title,
         "https://example.com/test-injection",
@@ -139,10 +141,16 @@ fn test_hn_category_properties() {
 fn test_github_url_builder() {
     let client = Arc::new(CrawlerHttpClient::new("test", Duration::from_secs(5)).unwrap());
     let scraper_all = GitHubTrendingScraper::new(Arc::clone(&client), None);
-    assert_eq!(scraper_all.build_url(), "https://github.com/trending?since=daily");
+    assert_eq!(
+        scraper_all.build_url(),
+        "https://github.com/trending?since=daily"
+    );
 
     let scraper_rust = GitHubTrendingScraper::new(client, Some("rust".to_string()));
-    assert_eq!(scraper_rust.build_url(), "https://github.com/trending/rust?since=daily");
+    assert_eq!(
+        scraper_rust.build_url(),
+        "https://github.com/trending/rust?since=daily"
+    );
 }
 
 #[test]
@@ -152,7 +160,10 @@ fn test_feed_scraper_malformed_xml_handling() {
 
     let malformed_xml = "<invalid><unclosed_tag>";
     let result = scraper.parse_feed(malformed_xml);
-    assert!(result.is_err(), "Malformed XML should gracefully return an Error instead of panicking");
+    assert!(
+        result.is_err(),
+        "Malformed XML should gracefully return an Error instead of panicking"
+    );
 }
 
 #[test]
@@ -178,6 +189,9 @@ fn test_format_digest_empty_and_large() {
     let chunks = format_items_digest("<b>Digest:</b>\n\n", &large_items);
     assert!(chunks.len() > 1);
     for chunk in &chunks {
-        assert!(chunk.len() <= 4096, "Each chunk must stay within Telegram's 4096 character limit");
+        assert!(
+            chunk.len() <= 4096,
+            "Each chunk must stay within Telegram's 4096 character limit"
+        );
     }
 }

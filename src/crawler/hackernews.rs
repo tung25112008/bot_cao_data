@@ -1,9 +1,9 @@
-use std::sync::Arc;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::DateTime;
 use futures::future::join_all;
 use serde::Deserialize;
-use tracing::{debug, error, info, warn};
+use std::sync::Arc;
+use tracing::{debug, info, warn};
 
 use crate::crawler::client::CrawlerHttpClient;
 use crate::crawler::Scraper;
@@ -178,16 +178,25 @@ impl Scraper for HackerNewsScraper {
 
     async fn scrape(&self) -> Result<Vec<NewsItem>> {
         let endpoint_url = format!("{}/{}", HN_BASE_URL, self.category.endpoint());
-        info!("Fetching HN IDs from: {} (limit: {})", endpoint_url, self.limit);
+        info!(
+            "Fetching HN IDs from: {} (limit: {})",
+            endpoint_url, self.limit
+        );
 
-        let ids: Vec<i64> = self.client.fetch_json(&endpoint_url).await
-            .map_err(|e| AppError::Scraper {
-                source: "HackerNews".to_string(),
-                message: format!("Failed to fetch story IDs: {}", e),
-            })?;
+        let ids: Vec<i64> =
+            self.client
+                .fetch_json(&endpoint_url)
+                .await
+                .map_err(|e| AppError::Scraper {
+                    scraper: "HackerNews".to_string(),
+                    message: format!("Failed to fetch story IDs: {}", e),
+                })?;
 
         let target_ids: Vec<i64> = ids.into_iter().take(self.limit).collect();
-        info!("Found {} story IDs. Fetching details concurrently...", target_ids.len());
+        info!(
+            "Found {} story IDs. Fetching details concurrently...",
+            target_ids.len()
+        );
 
         let mut all_items = Vec::new();
 
@@ -205,7 +214,10 @@ impl Scraper for HackerNewsScraper {
             }
         }
 
-        info!("Hacker News scraping completed: {} items collected.", all_items.len());
+        info!(
+            "Hacker News scraping completed: {} items collected.",
+            all_items.len()
+        );
         Ok(all_items)
     }
 }

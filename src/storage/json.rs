@@ -62,9 +62,8 @@ pub fn import_items_from_json<P: AsRef<Path>>(path: P) -> Result<Vec<NewsItem>> 
 /// Serialize NewsItems to JSON string (compact or pretty)
 pub fn items_to_json_string(items: &[NewsItem], pretty: bool) -> Result<String> {
     if pretty {
-        serde_json::to_string_pretty(items).map_err(|e| {
-            AppError::Storage(format!("Failed to format items to pretty JSON: {}", e))
-        })
+        serde_json::to_string_pretty(items)
+            .map_err(|e| AppError::Storage(format!("Failed to format items to pretty JSON: {}", e)))
     } else {
         serde_json::to_string(items).map_err(|e| {
             AppError::Storage(format!("Failed to format items to compact JSON: {}", e))
@@ -82,8 +81,12 @@ mod tests {
         let items = vec![
             NewsItem::new("Title 1", "https://example.com/1", NewsSource::HackerNews)
                 .with_score(100),
-            NewsItem::new("Title 2", "https://example.com/2", NewsSource::GitHubTrending)
-                .with_category_or_lang("Rust"),
+            NewsItem::new(
+                "Title 2",
+                "https://example.com/2",
+                NewsSource::GitHubTrending,
+            )
+            .with_category_or_lang("Rust"),
         ];
 
         let compact = items_to_json_string(&items, false).expect("compact json");

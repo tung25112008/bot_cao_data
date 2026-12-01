@@ -1,6 +1,6 @@
+use clap::{Parser, Subcommand, ValueEnum};
 use std::sync::Arc;
 use std::time::Duration;
-use clap::{Parser, Subcommand, ValueEnum};
 use tracing::{error, info, warn, Level};
 use tracing_subscriber::FmtSubscriber;
 
@@ -160,7 +160,10 @@ fn build_crawler_manager(
     language: Option<String>,
     hn_category: HnCategory,
 ) -> tech_news_scraper::Result<CrawlerManager> {
-    let client = Arc::new(CrawlerHttpClient::new(&config.user_agent, config.http_timeout)?);
+    let client = Arc::new(CrawlerHttpClient::new(
+        &config.user_agent,
+        config.http_timeout,
+    )?);
     let mut manager = CrawlerManager::new();
 
     // Register Hacker News
@@ -168,14 +171,20 @@ fn build_crawler_manager(
     manager.register(Arc::new(hn_scraper));
 
     // Register GitHub Trending
-    let gh_scraper = GitHubTrendingScraper::new(Arc::clone(&client), language)
-        .with_since(TrendingSince::Daily);
+    let gh_scraper =
+        GitHubTrendingScraper::new(Arc::clone(&client), language).with_since(TrendingSince::Daily);
     manager.register(Arc::new(gh_scraper));
 
     // Register Tech Feeds
-    manager.register(Arc::new(FeedScraper::techcrunch(Arc::clone(&client)).with_limit(limit)));
-    manager.register(Arc::new(FeedScraper::devto(Arc::clone(&client)).with_limit(limit)));
-    manager.register(Arc::new(FeedScraper::theverge(Arc::clone(&client)).with_limit(limit)));
+    manager.register(Arc::new(
+        FeedScraper::techcrunch(Arc::clone(&client)).with_limit(limit),
+    ));
+    manager.register(Arc::new(
+        FeedScraper::devto(Arc::clone(&client)).with_limit(limit),
+    ));
+    manager.register(Arc::new(
+        FeedScraper::theverge(Arc::clone(&client)).with_limit(limit),
+    ));
 
     Ok(manager)
 }
@@ -183,8 +192,14 @@ fn build_crawler_manager(
 fn print_items_cli(items: &[NewsItem]) {
     println!("\n=== Kết Quả Tin Tức (Tổng số: {}) ===", items.len());
     for (idx, item) in items.iter().enumerate() {
-        let score_str = item.score.map(|s| s.to_string()).unwrap_or_else(|| "-".to_string());
-        let comments_str = item.comments.map(|c| c.to_string()).unwrap_or_else(|| "-".to_string());
+        let score_str = item
+            .score
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "-".to_string());
+        let comments_str = item
+            .comments
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "-".to_string());
         let author_str = item.author.as_deref().unwrap_or("unknown");
         let date_str = item
             .published_at
@@ -255,12 +270,19 @@ async fn main() -> anyhow::Result<()> {
                 let storage = SqliteStorage::new(&config.database_path)?;
                 storage.init().await?;
                 let saved = storage.save_batch(&items).await?;
-                info!("Đã lưu {} mục tin tức mới vào SQLite ({})", saved, config.database_path);
+                info!(
+                    "Đã lưu {} mục tin tức mới vào SQLite ({})",
+                    saved, config.database_path
+                );
             }
 
             if let Some(export_path) = export {
                 export_items_to_json(&items, &export_path)?;
-                info!("Đã xuất {} mục tin tức ra file JSON: {}", items.len(), export_path);
+                info!(
+                    "Đã xuất {} mục tin tức ra file JSON: {}",
+                    items.len(),
+                    export_path
+                );
             }
 
             if json {
@@ -282,7 +304,8 @@ async fn main() -> anyhow::Result<()> {
                 if let Ok(port) = port_str.parse::<u16>() {
                     info!("🌐 Phát hiện biến PORT={}, khởi chạy HTTP Health Check server tại 0.0.0.0:{}", port, port);
                     tokio::spawn(async move {
-                        if let Ok(listener) = tokio::net::TcpListener::bind(("0.0.0.0", port)).await {
+                        if let Ok(listener) = tokio::net::TcpListener::bind(("0.0.0.0", port)).await
+                        {
                             use tokio::io::AsyncWriteExt;
                             while let Ok((mut stream, _)) = listener.accept().await {
                                 let body = "Tech News Scraper 24/7 Daemon is active and healthy!\n";
@@ -335,16 +358,23 @@ async fn main() -> anyhow::Result<()> {
             loop {
                 info!("🔄 [Daemon] Bắt đầu chu kỳ cào tin tức tự động...");
                 let items = manager.scrape_all().await;
-                info!("📥 [Daemon] Đã cào được {} tin tức từ tất cả các nguồn.", items.len());
+                info!(
+                    "📥 [Daemon] Đã cào được {} tin tức từ tất cả các nguồn.",
+                    items.len()
+                );
 
                 match storage.save_batch(&items).await {
                     Ok(new_count) => {
-                        info!("💾 [Daemon] Đã lưu thành công {} tin tức mới vào cơ sở dữ liệu.", new_count);
+                        info!(
+                            "💾 [Daemon] Đã lưu thành công {} tin tức mới vào cơ sở dữ liệu.",
+                            new_count
+                        );
 
                         // Broadcast notification if new items were detected and bot is active
                         if new_count > 0 {
                             if let Some(bot) = &bot_service {
-                                let mut subscribers = storage.get_subscribers().await.unwrap_or_default();
+                                let mut subscribers =
+                                    storage.get_subscribers().await.unwrap_or_default();
 
                                 // Include configured TELEGRAM_CHAT_ID if provided
                                 if let Some(chat_id_str) = &config.telegram_chat_id {
@@ -356,9 +386,14 @@ async fn main() -> anyhow::Result<()> {
                                 }
 
                                 if !subscribers.is_empty() {
-                                    let latest_new = storage.get_latest(5).await.unwrap_or_default();
-                                    let sent = bot.broadcast_notification(&subscribers, &latest_new).await;
-                                    info!("📢 [Daemon] Đã gửi thông báo tin mới tới {} chats.", sent);
+                                    let latest_new =
+                                        storage.get_latest(5).await.unwrap_or_default();
+                                    let sent =
+                                        bot.broadcast_notification(&subscribers, &latest_new).await;
+                                    info!(
+                                        "📢 [Daemon] Đã gửi thông báo tin mới tới {} chats.",
+                                        sent
+                                    );
                                 }
                             }
                         }
@@ -368,7 +403,10 @@ async fn main() -> anyhow::Result<()> {
                     }
                 }
 
-                info!("😴 [Daemon] Nghỉ {:?} cho đến chu kỳ cào tiếp theo...", crawl_interval);
+                info!(
+                    "😴 [Daemon] Nghỉ {:?} cho đến chu kỳ cào tiếp theo...",
+                    crawl_interval
+                );
 
                 tokio::select! {
                     _ = tokio::time::sleep(crawl_interval) => {},
@@ -393,11 +431,17 @@ async fn main() -> anyhow::Result<()> {
                 bot_service.run().await?;
             } else {
                 error!("❌ TELEGRAM_BOT_TOKEN chưa được thiết lập! Vui lòng đặt trong .env hoặc biến môi trường.");
-                println!("Hướng dẫn: Tạo file .env và thêm TELEGRAM_BOT_TOKEN=your_token_from_botfather");
+                println!(
+                    "Hướng dẫn: Tạo file .env và thêm TELEGRAM_BOT_TOKEN=your_token_from_botfather"
+                );
             }
         }
 
-        Commands::List { source, limit, json } => {
+        Commands::List {
+            source,
+            limit,
+            json,
+        } => {
             let storage = SqliteStorage::new(&config.database_path)?;
             storage.init().await?;
 
@@ -439,7 +483,10 @@ async fn main() -> anyhow::Result<()> {
             storage.init().await?;
 
             let count = storage.export_to_json(&output).await?;
-            info!("✅ Đã xuất thành công {} tin tức ra file: {}", count, output);
+            info!(
+                "✅ Đã xuất thành công {} tin tức ra file: {}",
+                count, output
+            );
         }
 
         Commands::Stats => {
@@ -447,9 +494,15 @@ async fn main() -> anyhow::Result<()> {
             storage.init().await?;
 
             let total = storage.count_items().await?;
-            let hn = storage.count_items_by_source(&NewsSource::HackerNews).await?;
-            let github = storage.count_items_by_source(&NewsSource::GitHubTrending).await?;
-            let tc = storage.count_items_by_source(&NewsSource::TechCrunch).await?;
+            let hn = storage
+                .count_items_by_source(&NewsSource::HackerNews)
+                .await?;
+            let github = storage
+                .count_items_by_source(&NewsSource::GitHubTrending)
+                .await?;
+            let tc = storage
+                .count_items_by_source(&NewsSource::TechCrunch)
+                .await?;
             let dt = storage.count_items_by_source(&NewsSource::DevTo).await?;
             let tv = storage.count_items_by_source(&NewsSource::TheVerge).await?;
             let subscribers = storage.get_subscribers().await?.len();

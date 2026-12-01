@@ -1,9 +1,9 @@
-use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::Utc;
 use scraper::{Html, Selector};
 use serde::Deserialize;
-use tracing::{debug, error, info, warn};
+use std::sync::Arc;
+use tracing::{error, info, warn};
 
 use crate::crawler::client::CrawlerHttpClient;
 use crate::crawler::Scraper;
@@ -51,7 +51,9 @@ impl GitHubTrendingScraper {
     /// Construct URL for HTML scraping: https://github.com/trending[/<lang>]?since=<daily|weekly|monthly>
     pub fn build_url(&self) -> String {
         let base = match &self.language {
-            Some(lang) if !lang.trim().is_empty() => format!("https://github.com/trending/{}", lang.trim().to_lowercase()),
+            Some(lang) if !lang.trim().is_empty() => {
+                format!("https://github.com/trending/{}", lang.trim().to_lowercase())
+            }
             _ => "https://github.com/trending".to_string(),
         };
         format!("{}?since={}", base, self.since.as_query())
@@ -106,16 +108,18 @@ impl GitHubTrendingScraper {
 
             // Summary / description
             let summary = desc_selector.as_ref().and_then(|s| {
-                article.select(s).next().map(|el| {
-                    el.text().collect::<Vec<_>>().join(" ").trim().to_string()
-                })
+                article
+                    .select(s)
+                    .next()
+                    .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
             });
 
             // Programming language
             let language = lang_selector.as_ref().and_then(|s| {
-                article.select(s).next().map(|el| {
-                    el.text().collect::<Vec<_>>().join(" ").trim().to_string()
-                })
+                article
+                    .select(s)
+                    .next()
+                    .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
             });
 
             // Stars
@@ -136,13 +140,16 @@ impl GitHubTrendingScraper {
 
             // Stars in current period (appended to summary if available)
             let stars_period = period_star_selector.as_ref().and_then(|s| {
-                article.select(s).next().map(|el| {
-                    el.text().collect::<Vec<_>>().join(" ").trim().to_string()
-                })
+                article
+                    .select(s)
+                    .next()
+                    .map(|el| el.text().collect::<Vec<_>>().join(" ").trim().to_string())
             });
 
             let final_summary = match (summary, stars_period) {
-                (Some(desc), Some(period)) if !period.is_empty() => Some(format!("{} [{}]", desc, period)),
+                (Some(desc), Some(period)) if !period.is_empty() => {
+                    Some(format!("{} [{}]", desc, period))
+                }
                 (Some(desc), _) => Some(desc),
                 (None, Some(period)) if !period.is_empty() => Some(format!("[{}]", period)),
                 _ => None,
@@ -257,7 +264,7 @@ fn parse_metric_number(raw: &str) -> Option<i64> {
 impl Scraper for GitHubTrendingScraper {
     fn name(&self) -> &str {
         match &self.language {
-            Some(lang) => "GitHub Trending (Language Scraper)",
+            Some(_lang) => "GitHub Trending (Language Scraper)",
             None => "GitHub Trending (All Languages)",
         }
     }
@@ -274,28 +281,35 @@ impl Scraper for GitHubTrendingScraper {
             Ok(html) => {
                 let items = self.parse_trending_html(&html);
                 if !items.is_empty() {
-                    info!("Successfully parsed {} trending repositories from GitHub HTML.", items.len());
+                    info!(
+                        "Successfully parsed {} trending repositories from GitHub HTML.",
+                        items.len()
+                    );
                     return Ok(items);
                 }
                 warn!("GitHub Trending HTML yielded 0 items, attempting GitHub Search API fallback...");
             }
             Err(err) => {
-                warn!("Failed to fetch GitHub Trending HTML: {:?}. Attempting API fallback...", err);
+                warn!(
+                    "Failed to fetch GitHub Trending HTML: {:?}. Attempting API fallback...",
+                    err
+                );
             }
         }
 
         // Fallback to Search API
         match self.fetch_via_search_api().await {
             Ok(items) => {
-                info!("Successfully fetched {} repositories from GitHub Search API.", items.len());
+                info!(
+                    "Successfully fetched {} repositories from GitHub Search API.",
+                    items.len()
+                );
                 Ok(items)
             }
-            Err(api_err) => {
-                Err(AppError::Scraper {
-                    source: "GitHub Trending".to_string(),
-                    message: format!("Both HTML scraping and API fallback failed: {}", api_err),
-                })
-            }
+            Err(api_err) => Err(AppError::Scraper {
+                scraper: "GitHub Trending".to_string(),
+                message: format!("Both HTML scraping and API fallback failed: {}", api_err),
+            }),
         }
     }
 }
@@ -333,7 +347,8 @@ mod tests {
         </div>
         "#;
 
-        let client = Arc::new(CrawlerHttpClient::new("test", std::time::Duration::from_secs(5)).unwrap());
+        let client =
+            Arc::new(CrawlerHttpClient::new("test", std::time::Duration::from_secs(5)).unwrap());
         let scraper = GitHubTrendingScraper::new(client, None);
         let items = scraper.parse_trending_html(html);
 
@@ -345,6 +360,10 @@ mod tests {
         assert_eq!(item.score, Some(95432));
         assert_eq!(item.comments, Some(12100));
         assert_eq!(item.category_or_lang, Some("Rust".to_string()));
-        assert!(item.summary.as_ref().unwrap().contains("Empowering everyone"));
+        assert!(item
+            .summary
+            .as_ref()
+            .unwrap()
+            .contains("Empowering everyone"));
     }
 }

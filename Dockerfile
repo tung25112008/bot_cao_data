@@ -14,8 +14,9 @@ RUN apk add --no-cache \
 
 WORKDIR /app
 
-# Cache dependency compilation using dummy sources
-COPY Cargo.toml ./
+# Cache dependency compilation using dummy sources.
+# Cargo.lock is copied when present so dependency versions stay pinned and cached.
+COPY Cargo.tom[l] Cargo.loc[k] ./
 RUN mkdir -p src && \
     echo "fn main() {}" > src/main.rs && \
     touch src/lib.rs && \

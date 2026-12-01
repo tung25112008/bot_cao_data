@@ -101,11 +101,7 @@ pub struct NewsItem {
 
 impl NewsItem {
     /// Create a new NewsItem with automatically generated ID and current scraped_at timestamp
-    pub fn new(
-        title: impl Into<String>,
-        url: impl Into<String>,
-        source: NewsSource,
-    ) -> Self {
+    pub fn new(title: impl Into<String>, url: impl Into<String>, source: NewsSource) -> Self {
         let title_str = title.into();
         let url_str = url.into();
         let id = Self::generate_id(&source, &url_str);
@@ -216,7 +212,10 @@ mod tests {
         assert_eq!(NewsSource::from_code("techcrunch"), NewsSource::TechCrunch);
         assert_eq!(NewsSource::from_code("devto"), NewsSource::DevTo);
         assert_eq!(NewsSource::from_code("theverge"), NewsSource::TheVerge);
-        assert_eq!(NewsSource::from_code("custom_blog"), NewsSource::Custom("custom_blog".to_string()));
+        assert_eq!(
+            NewsSource::from_code("custom_blog"),
+            NewsSource::Custom("custom_blog".to_string())
+        );
 
         let parsed: NewsSource = "hn".parse().unwrap();
         assert_eq!(parsed, NewsSource::HackerNews);

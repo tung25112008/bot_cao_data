@@ -6,13 +6,30 @@ use teloxide::utils::command::BotCommands;
 use tracing::{info, warn};
 
 use crate::crawler::CrawlerManager;
-use crate::error::{AppError, Result};
+use crate::error::Result;
 use crate::models::{NewsItem, NewsSource};
 use crate::storage::{SqliteStorage, Storage};
 
 pub use formatter::*;
 
+/// Telegram link preview options with the preview disabled.
+///
+/// The `disable_web_page_preview` setter no longer exists on `SendMessage` in
+/// teloxide-core 0.10 (Bot API 7.x), so the same behaviour is expressed through
+/// `link_preview_options`.
+pub fn no_link_preview() -> teloxide::types::LinkPreviewOptions {
+    teloxide::types::LinkPreviewOptions {
+        is_disabled: true,
+        url: None,
+        prefer_small_media: false,
+        prefer_large_media: false,
+        show_above_text: false,
+    }
+}
+
 /// Supported commands for the Telegram Bot
+// `unreachable_code` is a known artifact of the teloxide `BotCommands` derive macro, not a bug here.
+#[allow(unreachable_code)]
 #[derive(BotCommands, Clone, Debug, PartialEq)]
 #[command(rename_rule = "lowercase", description = "Những lệnh bot hỗ trợ:")]
 pub enum BotCommand {
@@ -77,9 +94,7 @@ impl TelegramBotService {
         BotCommand::repl(bot, move |bot: Bot, msg: Message, cmd: BotCommand| {
             let storage = Arc::clone(&storage);
             let manager = manager.clone();
-            async move {
-                handle_command(bot, msg, cmd, storage, manager).await
-            }
+            async move { handle_command(bot, msg, cmd, storage, manager).await }
         })
         .await;
 
@@ -87,16 +102,15 @@ impl TelegramBotService {
     }
 
     /// Broadcast news notifications to multiple Telegram chat IDs
-    pub async fn broadcast_notification(
-        &self,
-        chat_ids: &[i64],
-        items: &[NewsItem],
-    ) -> usize {
+    pub async fn broadcast_notification(&self, chat_ids: &[i64], items: &[NewsItem]) -> usize {
         if items.is_empty() || chat_ids.is_empty() {
             return 0;
         }
 
-        let header = format!("🔔 <b>BẢN TIN CÔNG NGHỆ MỚI ({} tin mới):</b>\n\n", items.len());
+        let header = format!(
+            "🔔 <b>BẢN TIN CÔNG NGHỆ MỚI ({} tin mới):</b>\n\n",
+            items.len()
+        );
         let chunks = formatter::format_items_digest(&header, items);
 
         let mut sent = 0;
@@ -107,14 +121,17 @@ impl TelegramBotService {
                     .bot
                     .send_message(recipient, chunk)
                     .parse_mode(teloxide::types::ParseMode::Html)
-                    .disable_web_page_preview(true)
+                    .link_preview_options(no_link_preview())
                     .await
                 {
                     Ok(_) => {
                         sent += 1;
                     }
                     Err(err) => {
-                        warn!("Failed to deliver notification to chat {}: {:?}", chat_id, err);
+                        warn!(
+                            "Failed to deliver notification to chat {}: {:?}",
+                            chat_id, err
+                        );
                     }
                 }
             }
@@ -136,14 +153,14 @@ pub async fn handle_command(
             let text = formatter::format_welcome_message();
             bot.send_message(msg.chat.id, text)
                 .parse_mode(teloxide::types::ParseMode::Html)
-                .disable_web_page_preview(true)
+                .link_preview_options(no_link_preview())
                 .await?;
         }
         BotCommand::Help => {
             let text = formatter::format_help_message();
             bot.send_message(msg.chat.id, text)
                 .parse_mode(teloxide::types::ParseMode::Html)
-                .disable_web_page_preview(true)
+                .link_preview_options(no_link_preview())
                 .await?;
         }
         BotCommand::Latest => {
@@ -164,12 +181,15 @@ pub async fn handle_command(
             for chunk in chunks {
                 bot.send_message(msg.chat.id, chunk)
                     .parse_mode(teloxide::types::ParseMode::Html)
-                    .disable_web_page_preview(true)
+                    .link_preview_options(no_link_preview())
                     .await?;
             }
         }
         BotCommand::Hn => {
-            let mut items = storage.get_by_source(&NewsSource::HackerNews, 10).await.unwrap_or_default();
+            let mut items = storage
+                .get_by_source(&NewsSource::HackerNews, 10)
+                .await
+                .unwrap_or_default();
             if items.is_empty() {
                 if let Some(mgr) = &manager {
                     let _ = bot
@@ -178,7 +198,10 @@ pub async fn handle_command(
                         .await;
                     let fresh_items = mgr.scrape_source(&NewsSource::HackerNews).await;
                     let _ = storage.save_batch(&fresh_items).await;
-                    items = storage.get_by_source(&NewsSource::HackerNews, 10).await.unwrap_or_default();
+                    items = storage
+                        .get_by_source(&NewsSource::HackerNews, 10)
+                        .await
+                        .unwrap_or_default();
                 }
             }
             let header = "🔶 <b>TOP THẢO LUẬN HACKER NEWS:</b>\n\n";
@@ -186,21 +209,30 @@ pub async fn handle_command(
             for chunk in chunks {
                 bot.send_message(msg.chat.id, chunk)
                     .parse_mode(teloxide::types::ParseMode::Html)
-                    .disable_web_page_preview(true)
+                    .link_preview_options(no_link_preview())
                     .await?;
             }
         }
         BotCommand::Github => {
-            let mut items = storage.get_by_source(&NewsSource::GitHubTrending, 10).await.unwrap_or_default();
+            let mut items = storage
+                .get_by_source(&NewsSource::GitHubTrending, 10)
+                .await
+                .unwrap_or_default();
             if items.is_empty() {
                 if let Some(mgr) = &manager {
                     let _ = bot
-                        .send_message(msg.chat.id, "🔄 <i>Đang cào GitHub Trending repositories...</i>")
+                        .send_message(
+                            msg.chat.id,
+                            "🔄 <i>Đang cào GitHub Trending repositories...</i>",
+                        )
                         .parse_mode(teloxide::types::ParseMode::Html)
                         .await;
                     let fresh_items = mgr.scrape_source(&NewsSource::GitHubTrending).await;
                     let _ = storage.save_batch(&fresh_items).await;
-                    items = storage.get_by_source(&NewsSource::GitHubTrending, 10).await.unwrap_or_default();
+                    items = storage
+                        .get_by_source(&NewsSource::GitHubTrending, 10)
+                        .await
+                        .unwrap_or_default();
                 }
             }
             let header = "🐙 <b>GITHUB TRENDING REPOSITORIES:</b>\n\n";
@@ -208,7 +240,7 @@ pub async fn handle_command(
             for chunk in chunks {
                 bot.send_message(msg.chat.id, chunk)
                     .parse_mode(teloxide::types::ParseMode::Html)
-                    .disable_web_page_preview(true)
+                    .link_preview_options(no_link_preview())
                     .await?;
             }
         }
@@ -217,7 +249,10 @@ pub async fn handle_command(
             if items.is_empty() {
                 if let Some(mgr) = &manager {
                     let _ = bot
-                        .send_message(msg.chat.id, "🔄 <i>Đang cào tin từ TechCrunch, Dev.to, The Verge...</i>")
+                        .send_message(
+                            msg.chat.id,
+                            "🔄 <i>Đang cào tin từ TechCrunch, Dev.to, The Verge...</i>",
+                        )
                         .parse_mode(teloxide::types::ParseMode::Html)
                         .await;
                     let tc = mgr.scrape_source(&NewsSource::TechCrunch).await;
@@ -235,7 +270,7 @@ pub async fn handle_command(
             for chunk in chunks {
                 bot.send_message(msg.chat.id, chunk)
                     .parse_mode(teloxide::types::ParseMode::Html)
-                    .disable_web_page_preview(true)
+                    .link_preview_options(no_link_preview())
                     .await?;
             }
         }
@@ -258,7 +293,7 @@ pub async fn handle_command(
                 for chunk in chunks {
                     bot.send_message(msg.chat.id, chunk)
                         .parse_mode(teloxide::types::ParseMode::Html)
-                        .disable_web_page_preview(true)
+                        .link_preview_options(no_link_preview())
                         .await?;
                 }
             }
@@ -312,22 +347,34 @@ pub async fn handle_command(
                     .await?;
                 }
                 Err(err) => {
-                    bot.send_message(
-                        msg.chat.id,
-                        format!("❌ <i>Đã xảy ra lỗi: {}</i>", err),
-                    )
-                    .parse_mode(teloxide::types::ParseMode::Html)
-                    .await?;
+                    bot.send_message(msg.chat.id, format!("❌ <i>Đã xảy ra lỗi: {}</i>", err))
+                        .parse_mode(teloxide::types::ParseMode::Html)
+                        .await?;
                 }
             }
         }
         BotCommand::Stats => {
             let total = storage.count_items().await.unwrap_or(0);
-            let hn = storage.count_items_by_source(&NewsSource::HackerNews).await.unwrap_or(0);
-            let gh = storage.count_items_by_source(&NewsSource::GitHubTrending).await.unwrap_or(0);
-            let tc = storage.count_items_by_source(&NewsSource::TechCrunch).await.unwrap_or(0);
-            let dt = storage.count_items_by_source(&NewsSource::DevTo).await.unwrap_or(0);
-            let tv = storage.count_items_by_source(&NewsSource::TheVerge).await.unwrap_or(0);
+            let hn = storage
+                .count_items_by_source(&NewsSource::HackerNews)
+                .await
+                .unwrap_or(0);
+            let gh = storage
+                .count_items_by_source(&NewsSource::GitHubTrending)
+                .await
+                .unwrap_or(0);
+            let tc = storage
+                .count_items_by_source(&NewsSource::TechCrunch)
+                .await
+                .unwrap_or(0);
+            let dt = storage
+                .count_items_by_source(&NewsSource::DevTo)
+                .await
+                .unwrap_or(0);
+            let tv = storage
+                .count_items_by_source(&NewsSource::TheVerge)
+                .await
+                .unwrap_or(0);
             let subs = storage.get_subscribers().await.unwrap_or_default().len();
 
             let text = formatter::format_stats_message(total, hn, gh, tc + dt + tv, subs);
@@ -346,18 +393,36 @@ mod tests {
 
     #[test]
     fn test_bot_command_parsing() {
-        assert_eq!(BotCommand::parse("/start", "bot").unwrap(), BotCommand::Start);
+        assert_eq!(
+            BotCommand::parse("/start", "bot").unwrap(),
+            BotCommand::Start
+        );
         assert_eq!(BotCommand::parse("/help", "bot").unwrap(), BotCommand::Help);
-        assert_eq!(BotCommand::parse("/latest", "bot").unwrap(), BotCommand::Latest);
+        assert_eq!(
+            BotCommand::parse("/latest", "bot").unwrap(),
+            BotCommand::Latest
+        );
         assert_eq!(BotCommand::parse("/hn", "bot").unwrap(), BotCommand::Hn);
-        assert_eq!(BotCommand::parse("/github", "bot").unwrap(), BotCommand::Github);
+        assert_eq!(
+            BotCommand::parse("/github", "bot").unwrap(),
+            BotCommand::Github
+        );
         assert_eq!(BotCommand::parse("/news", "bot").unwrap(), BotCommand::News);
         assert_eq!(
             BotCommand::parse("/search rust async", "bot").unwrap(),
             BotCommand::Search("rust async".to_string())
         );
-        assert_eq!(BotCommand::parse("/subscribe", "bot").unwrap(), BotCommand::Subscribe);
-        assert_eq!(BotCommand::parse("/unsubscribe", "bot").unwrap(), BotCommand::Unsubscribe);
-        assert_eq!(BotCommand::parse("/stats", "bot").unwrap(), BotCommand::Stats);
+        assert_eq!(
+            BotCommand::parse("/subscribe", "bot").unwrap(),
+            BotCommand::Subscribe
+        );
+        assert_eq!(
+            BotCommand::parse("/unsubscribe", "bot").unwrap(),
+            BotCommand::Unsubscribe
+        );
+        assert_eq!(
+            BotCommand::parse("/stats", "bot").unwrap(),
+            BotCommand::Stats
+        );
     }
 }

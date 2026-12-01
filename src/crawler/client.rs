@@ -1,8 +1,8 @@
-use std::time::Duration;
-use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT, ACCEPT};
-use reqwest::Client;
-use tracing::{warn, debug};
 use crate::error::{AppError, Result};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, USER_AGENT};
+use reqwest::Client;
+use std::time::Duration;
+use tracing::{debug, warn};
 
 #[derive(Clone, Debug)]
 pub struct CrawlerHttpClient {
@@ -20,7 +20,9 @@ impl CrawlerHttpClient {
         );
         headers.insert(
             ACCEPT,
-            HeaderValue::from_static("text/html,application/xhtml+xml,application/xml,application/json;q=0.9,*/*;q=0.8"),
+            HeaderValue::from_static(
+                "text/html,application/xhtml+xml,application/xml,application/json;q=0.9,*/*;q=0.8",
+            ),
         );
 
         let client = Client::builder()
@@ -48,7 +50,10 @@ impl CrawlerHttpClient {
 
         loop {
             attempt += 1;
-            debug!("Fetching URL [attempt {}/{}]: {}", attempt, self.max_retries, url);
+            debug!(
+                "Fetching URL [attempt {}/{}]: {}",
+                attempt, self.max_retries, url
+            );
 
             match self.client.get(url).send().await {
                 Ok(resp) => {
@@ -57,10 +62,13 @@ impl CrawlerHttpClient {
                         let text = resp.text().await?;
                         return Ok(text);
                     } else if status.is_server_error() && attempt < self.max_retries {
-                        warn!("Server error {} fetching {}, retrying in {:?}...", status, url, delay);
+                        warn!(
+                            "Server error {} fetching {}, retrying in {:?}...",
+                            status, url, delay
+                        );
                     } else {
                         return Err(AppError::Scraper {
-                            source: url.to_string(),
+                            scraper: url.to_string(),
                             message: format!("HTTP request failed with status {}", status),
                         });
                     }
@@ -69,7 +77,10 @@ impl CrawlerHttpClient {
                     if attempt >= self.max_retries {
                         return Err(AppError::Http(err));
                     }
-                    warn!("Network error fetching {}: {}. Retrying in {:?}...", url, err, delay);
+                    warn!(
+                        "Network error fetching {}: {}. Retrying in {:?}...",
+                        url, err, delay
+                    );
                 }
             }
 

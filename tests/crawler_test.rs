@@ -1,10 +1,10 @@
-use std::sync::Arc;
-use std::time::Duration;
 use async_trait::async_trait;
 use chrono::Utc;
+use std::sync::Arc;
+use std::time::Duration;
 use tech_news_scraper::{
-    CrawlerHttpClient, CrawlerManager, FeedScraper, GitHubTrendingScraper,
-    HackerNewsScraper, NewsItem, NewsSource, Result, Scraper,
+    CrawlerHttpClient, CrawlerManager, FeedScraper, GitHubTrendingScraper, NewsItem, NewsSource,
+    Result, Scraper,
 };
 
 struct TestScraper {
@@ -155,10 +155,19 @@ fn test_rss_feed_parsing() {
     assert_eq!(items.len(), 1);
     let item = &items[0];
     assert_eq!(item.title, "AI startup raises $50M Series A");
-    assert_eq!(item.url, "https://techcrunch.com/2024/05/10/ai-startup-funding/");
+    assert_eq!(
+        item.url,
+        "https://techcrunch.com/2024/05/10/ai-startup-funding/"
+    );
     assert_eq!(item.source, NewsSource::TechCrunch);
-    assert_eq!(item.category_or_lang, Some("Artificial Intelligence".to_string()));
-    assert_eq!(item.summary, Some("The company plans to expand its GPU clusters.".to_string()));
+    assert_eq!(
+        item.category_or_lang,
+        Some("Artificial Intelligence".to_string())
+    );
+    assert_eq!(
+        item.summary,
+        Some("The company plans to expand its GPU clusters.".to_string())
+    );
 }
 
 #[test]
@@ -184,9 +193,15 @@ fn test_atom_feed_parsing() {
     assert_eq!(items.len(), 1);
     let item = &items[0];
     assert_eq!(item.title, "New Framework Laptop review");
-    assert_eq!(item.url, "https://www.theverge.com/2024/5/12/framework-laptop-review");
+    assert_eq!(
+        item.url,
+        "https://www.theverge.com/2024/5/12/framework-laptop-review"
+    );
     assert_eq!(item.author, Some("Alex Cranz".to_string()));
     assert_eq!(item.source, NewsSource::TheVerge);
     assert_eq!(item.category_or_lang, Some("Tech Reviews".to_string()));
-    assert_eq!(item.summary, Some("Modular, repairable, and surprisingly powerful.".to_string()));
+    assert_eq!(
+        item.summary,
+        Some("Modular, repairable, and surprisingly powerful.".to_string())
+    );
 }

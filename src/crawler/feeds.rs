@@ -1,10 +1,10 @@
-use std::io::Cursor;
-use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use regex::Regex;
+use std::io::Cursor;
+use std::sync::Arc;
 use tracing::{debug, info, warn};
 
 use crate::crawler::client::CrawlerHttpClient;
@@ -84,19 +84,22 @@ impl FeedScraper {
                     _ => continue,
                 };
 
-                let author = item.author()
-                    .map(|a| a.trim().to_string())
-                    .or_else(|| {
-                        item.dublin_core_ext().and_then(|dc| dc.creators().first().cloned())
-                    });
+                let author = item.author().map(|a| a.trim().to_string()).or_else(|| {
+                    item.dublin_core_ext()
+                        .and_then(|dc| dc.creators().first().cloned())
+                });
 
                 let published_at = item.pub_date().and_then(parse_date_flexible);
 
-                let summary = item.description()
+                let summary = item
+                    .description()
                     .or_else(|| item.content())
                     .map(strip_html_and_truncate);
 
-                let category = item.categories().first().map(|c| c.name().trim().to_string());
+                let category = item
+                    .categories()
+                    .first()
+                    .map(|c| c.name().trim().to_string());
 
                 let mut news_item = NewsItem::new(title, url, self.source.clone());
                 if let Some(a) = author {
@@ -210,7 +213,9 @@ impl FeedScraper {
                 Ok(Event::CData(ref e)) => {
                     if in_entry {
                         let text = String::from_utf8_lossy(e.as_ref()).to_string();
-                        if (current_tag == "summary" || current_tag == "content") && summary.is_none() {
+                        if (current_tag == "summary" || current_tag == "content")
+                            && summary.is_none()
+                        {
                             summary = Some(strip_html_and_truncate(&text));
                         }
                     }
@@ -246,6 +251,9 @@ impl FeedScraper {
                     warn!("XML parsing warning for {}: {:?}", self.feed_url, err);
                     break;
                 }
+                // Comments, declarations, processing instructions and DOCTYPE
+                // events carry no feed payload we care about.
+                _ => {}
             }
             buf.clear();
         }
@@ -301,14 +309,21 @@ impl Scraper for FeedScraper {
     async fn scrape(&self) -> Result<Vec<NewsItem>> {
         info!("Fetching feed from {} ({})", self.feed_url, self.name());
 
-        let xml_text = self.client.fetch_text(&self.feed_url).await
-            .map_err(|e| AppError::Scraper {
-                source: self.source.to_string(),
-                message: format!("HTTP fetch error for {}: {}", self.feed_url, e),
-            })?;
+        let xml_text =
+            self.client
+                .fetch_text(&self.feed_url)
+                .await
+                .map_err(|e| AppError::Scraper {
+                    scraper: self.source.to_string(),
+                    message: format!("HTTP fetch error for {}: {}", self.feed_url, e),
+                })?;
 
         let items = self.parse_feed(&xml_text)?;
-        info!("Successfully extracted {} news items from {}", items.len(), self.name());
+        info!(
+            "Successfully extracted {} news items from {}",
+            items.len(),
+            self.name()
+        );
         Ok(items)
     }
 }
@@ -330,7 +345,10 @@ mod tests {
     fn test_strip_html_and_truncate() {
         let html = "<p>This is a <b>bold</b> statement with <a href='#'>a link</a> &amp; special chars.</p>";
         let cleaned = strip_html_and_truncate(html);
-        assert_eq!(cleaned, "This is a bold statement with a link & special chars.");
+        assert_eq!(
+            cleaned,
+            "This is a bold statement with a link & special chars."
+        );
     }
 
     #[test]
@@ -348,7 +366,8 @@ mod tests {
             </entry>
         </feed>"#;
 
-        let client = Arc::new(CrawlerHttpClient::new("test", std::time::Duration::from_secs(5)).unwrap());
+        let client =
+            Arc::new(CrawlerHttpClient::new("test", std::time::Duration::from_secs(5)).unwrap());
         let scraper = FeedScraper::theverge(client);
         let items = scraper.parse_feed(atom_xml).unwrap();
 
@@ -359,6 +378,9 @@ mod tests {
         assert_eq!(item.author, Some("Jane Doe".to_string()));
         assert_eq!(item.source, NewsSource::TheVerge);
         assert_eq!(item.category_or_lang, Some("Tech".to_string()));
-        assert_eq!(item.summary, Some("A detailed look into the new architecture.".to_string()));
+        assert_eq!(
+            item.summary,
+            Some("A detailed look into the new architecture.".to_string())
+        );
     }
 }

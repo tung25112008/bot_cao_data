@@ -1,9 +1,9 @@
 pub mod json;
 pub mod sqlite;
 
-use async_trait::async_trait;
 use crate::error::Result;
 use crate::models::{NewsItem, NewsSource};
+use async_trait::async_trait;
 
 #[async_trait]
 pub trait Storage: Send + Sync {

@@ -1,5 +1,5 @@
-use std::time::Duration;
 use crate::error::{AppError, Result};
+use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub struct AppConfig {
@@ -15,8 +15,8 @@ impl AppConfig {
     pub fn from_env() -> Result<Self> {
         let _ = dotenvy::dotenv();
 
-        let database_path = std::env::var("DATABASE_PATH")
-            .unwrap_or_else(|_| "tech_news.db".to_string());
+        let database_path =
+            std::env::var("DATABASE_PATH").unwrap_or_else(|_| "tech_news.db".to_string());
 
         let crawl_interval_secs: u64 = std::env::var("CRAWL_INTERVAL_SECS")
             .unwrap_or_else(|_| "1800".to_string())
