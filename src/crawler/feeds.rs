@@ -192,6 +192,14 @@ impl FeedScraper {
                                 url = Some(val);
                             }
                         }
+                    } else if in_entry && tag_name == "category" && category.is_none() {
+                        // Self-closing categories: <category scheme="..." term="Tech" />
+                        for attr in e.attributes().flatten() {
+                            let key = String::from_utf8_lossy(attr.key.as_ref());
+                            if key == "term" || key == "label" {
+                                category = Some(String::from_utf8_lossy(&attr.value).to_string());
+                            }
+                        }
                     }
                 }
                 Ok(Event::Text(ref e)) => {
@@ -213,10 +221,17 @@ impl FeedScraper {
                 Ok(Event::CData(ref e)) => {
                     if in_entry {
                         let text = String::from_utf8_lossy(e.as_ref()).to_string();
-                        if (current_tag == "summary" || current_tag == "content")
-                            && summary.is_none()
-                        {
-                            summary = Some(strip_html_and_truncate(&text));
+                        match current_tag.as_str() {
+                            // Some feeds (e.g. The Verge) wrap the title in CDATA:
+                            // <title type="html"><![CDATA[...]]></title>
+                            "title" if title.is_none() => {
+                                title = Some(unescape_entities(text.trim()));
+                            }
+                            "name" if author.is_none() => author = Some(text),
+                            "summary" | "content" if summary.is_none() => {
+                                summary = Some(strip_html_and_truncate(&text));
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -276,6 +291,24 @@ fn parse_date_flexible(raw: &str) -> Option<DateTime<Utc>> {
 }
 
 /// Strip HTML tags and entities, truncate to reasonable preview length
+/// Decode the HTML entities that commonly appear in feed titles.
+///
+/// CDATA sections are taken verbatim by the XML parser, so entity references
+/// inside them (`&amp;`, `&#8217;`, ...) must be resolved by hand.
+fn unescape_entities(input: &str) -> String {
+    input
+        .replace("&nbsp;", " ")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn strip_html_and_truncate(input: &str) -> String {
     let re = Regex::new(r"<[^>]*>").unwrap();
     let stripped = re.replace_all(input, " ");
@@ -382,5 +415,55 @@ mod tests {
             item.summary,
             Some("A detailed look into the new architecture.".to_string())
         );
+    }
+
+    /// Regression test: real Atom feeds (e.g. The Verge) put the title inside a
+    /// CDATA section and use self-closing `<category ... />` elements, which the
+    /// first implementation skipped entirely, yielding 0 items.
+    #[test]
+    fn test_parse_atom_with_cdata_title() {
+        let atom_xml = r#"<?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-US">
+            <title type="text">The Verge</title>
+            <entry>
+                <author>
+                    <name>Andrew J. Hawkins</name>
+                </author>
+                <title type="html"><![CDATA[This car really sucks &amp; more]]></title>
+                <link rel="alternate" type="text/html" href="https://www.theverge.com/transportation/1046365/mcmurtry"/>
+                <id>https://www.theverge.com/?p=1046365</id>
+                <updated>2026-12-01T06:28:31-05:00</updated>
+                <published>2026-12-01T07:00:00-05:00</published>
+                <category scheme="https://www.theverge.com" term="Electric Cars" /><category scheme="https://www.theverge.com" term="Report" />
+                <summary type="html"><![CDATA[Last month, Tesla unveiled <b>its</b> redesigned Roadster.]]></summary>
+            </entry>
+        </feed>"#;
+
+        let client =
+            Arc::new(CrawlerHttpClient::new("test", std::time::Duration::from_secs(5)).unwrap());
+        let scraper = FeedScraper::theverge(client);
+        let items = scraper.parse_feed(atom_xml).unwrap();
+
+        assert_eq!(
+            items.len(),
+            1,
+            "CDATA-titled Atom entry must not be dropped"
+        );
+        let item = &items[0];
+        assert_eq!(item.title, "This car really sucks & more");
+        assert_eq!(
+            item.url,
+            "https://www.theverge.com/transportation/1046365/mcmurtry"
+        );
+        assert_eq!(item.author, Some("Andrew J. Hawkins".to_string()));
+        assert_eq!(item.source, NewsSource::TheVerge);
+        assert_eq!(item.category_or_lang, Some("Electric Cars".to_string()));
+        assert!(
+            item.published_at.is_some(),
+            "published date should be parsed"
+        );
+        let summary = item.summary.clone().unwrap_or_default();
+        assert!(summary.contains("redesigned Roadster"));
+        assert!(!summary.contains("<b>"), "summary HTML must be stripped");
     }
 }
